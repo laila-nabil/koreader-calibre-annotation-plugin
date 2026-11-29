@@ -4,7 +4,7 @@ Guide for AI coding agents working on this repository.
 
 ## Project Overview
 
-**KOReader Annotations** is a Calibre plugin providing **two-way sync** between KOReader `.sdr/metadata.<ext>.lua` sidecar files on e-readers (USB or KOReader wireless `SMART_DEVICE_APP`) and Calibre custom columns, plus an in-Calibre annotation viewer/editor, JSON/Markdown/HTML export, and optional ProgressSync integration.
+**KOReader Annotations** is a Calibre plugin providing **two-way sync** between KOReader `.sdr/metadata.<ext>.lua` sidecar files on e-readers (USB or KOReader wireless `SMART_DEVICE_APP`) and Calibre custom columns, plus an in-Calibre annotation viewer/editor and JSON/Markdown/HTML export.
 
 - Forked from `kyxap/koreader-calibre-plugin` (GNU GPLv3).
 - `slpp.py` is a bundled pure-Python Lua table parser/serializer (MIT, © SirAnthony).
@@ -17,7 +17,7 @@ Guide for AI coding agents working on this repository.
 | File | Purpose |
 |------|---------|
 | `__init__.py` | `KOReaderAnnotations(InterfaceActionBase)` plugin entry point, metadata, `DEBUG`/`DRY_RUN`/`PYDEVD` flags, and HTML/Markdown annotation formatters (`format_annotations_as_html`, etc.). |
-| `action.py` | `KOReaderAnnotationsAction(InterfaceAction)`: toolbar menu, USB/wireless device discovery, `.lua` sidecar read/write, KOReader → Calibre sync, Calibre → KOReader two-way push, missing-sidecar restore, auto-sync on connect, and ProgressSync client. |
+| `action.py` | `KOReaderAnnotationsAction(InterfaceAction)`: toolbar menu, USB/wireless device discovery, `.lua` sidecar read/write, KOReader → Calibre sync, Calibre → KOReader two-way push, missing-sidecar restore, and auto-sync on connect. |
 | `config.py` | `SUPPORTED_DEVICES`, `CUSTOM_COLUMN_DEFAULTS`, `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt dialog for viewing, searching, filtering (`highlight`, `note`, `bookmark`), inline-editing notes, and exporting per-book annotations. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML. **No Calibre/Qt dependencies.** |

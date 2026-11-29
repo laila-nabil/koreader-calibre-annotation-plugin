@@ -1,7 +1,8 @@
 # KOReader Annotations — Calibre Plugin
 
-A **two-way sync** plugin for Calibre that reads and writes KOReader highlights, notes, and bookmarks on your Kobo device, lets you read and edit them inside Calibre, and backs them up to JSON, Markdown, or HTML.
+A **two-way sync** plugin for Calibre that reads and writes KOReader highlights, notes, and bookmarks on your e-reader, lets you read and edit them inside Calibre, and backs them up to JSON, Markdown, or HTML.
 
+Repository: [laila-nabil/koreader-calibre-annotation-plugin](https://github.com/laila-nabil/koreader-calibre-annotation-plugin)  
 Forked from [kyxap/koreader-calibre-plugin](https://github.com/kyxap/koreader-calibre-plugin) (GPL-3.0).
 
 ---
@@ -15,7 +16,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 1. **KOReader → Calibre (Pull & Backup)**
    - Connects to your e-reader over **USB** (Kobo/PocketBook/Tolino/Kindle/Folder drivers) or **Wi-Fi** (`SMART_DEVICE_APP`, KOReader's wireless Calibre driver).
    - Locates each matched book's `.sdr` sidecar on the device, reads it, and decodes the Lua table into Python dicts using the bundled pure-Python parser (`slpp.py`).
-   - Maps progress, status, dates, rating, review, MD5, formatted HTML annotations (`#ko_annotations`), and the full raw sidecar JSON (`#ko_sidecar`) into Calibre custom columns.
+   - Maps formatted HTML annotations (`#ko_annotations`), the full raw sidecar JSON (`#ko_sidecar`), and optional sync timestamps (`#ko_lastsync`, `#ko_lastmod`) into Calibre custom columns.
 2. **Reading & Editing in Calibre**
    - **View Annotations** opens `AnnotationsDialog`, a Qt dialog with live text search, type filtering (`highlight`, `note`, `bookmark`), highlight pen colour-coding, a detail preview pane, and inline note editing.
    - Saving an edited note updates both `#ko_sidecar` (JSON) and `#ko_annotations` (HTML) in Calibre's database.
@@ -23,16 +24,15 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
    - **Push edits to KOReader** reads the current sidecar from the connected device and compares each annotation against `#ko_sidecar`.
    - **Conflict resolution (KOReader wins):** A note edit is only pushed back if the annotation's `datetime` on the device still matches the `datetime` stored in Calibre. If the annotation was modified or re-created on the device since the last sync, the device version is preserved.
    - **Sync missing sidecars to KOReader** writes the backed-up `#ko_sidecar` back to the device as a `.lua` sidecar for any book whose `.sdr` file is missing (for example, after resetting or replacing a device).
-4. **Export & ProgressSync**
+4. **Export**
    - `exporter.py` exports single or multiple books' annotations to **JSON**, **Markdown**, or standalone **HTML** grouped by chapter.
-   - Optional **ProgressSync** integration queries a KOReader ProgressSync server using each book's `#ko_md5` hash to update reading progress wirelessly without mounting the device.
 
 ### Architecture & Module Breakdown
 
 | File | Responsibility |
 |------|----------------|
 | `__init__.py` | `InterfaceActionBase` (`KOReaderAnnotations`), plugin metadata, debug/dry-run flags, and HTML/Markdown annotation formatters. |
-| `action.py` | `KOReaderAnnotationsAction` (`InterfaceAction`): toolbar menu, USB/wireless device discovery, sidecar read/write, KOReader→Calibre sync, Calibre→KOReader two-way push, missing-sidecar restore, auto-sync on connect, and ProgressSync client. |
+| `action.py` | `KOReaderAnnotationsAction` (`InterfaceAction`): toolbar menu, USB/wireless device discovery, sidecar read/write, KOReader→Calibre sync, Calibre→KOReader two-way push, missing-sidecar restore, and auto-sync on connect. |
 | `config.py` | `CUSTOM_COLUMN_DEFAULTS` (column schemas & sidecar field transforms), `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt viewer/editor with search, type filter, pen-colour rows, inline note editor, and per-book export. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML backups. |
@@ -48,14 +48,12 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 | Feature | Direction |
 |---------|-----------|
 | Sync all highlights, notes & bookmarks | KOReader → Calibre |
-| Reading progress (% float & int) | KOReader → Calibre |
-| Reading status, rating, review | KOReader → Calibre |
 | **Push note edits back to device** | **Calibre → KOReader** |
+| Sync missing sidecars to device | Calibre → KOReader |
 | Annotation viewer with search & filter | In Calibre |
 | Inline note editing in Calibre | In Calibre |
 | Export to JSON / Markdown / HTML | Backup |
 | Auto-sync on device connection | Optional |
-| ProgressSync server support | Wireless |
 
 **Conflict resolution**: KOReader always wins. If you annotated the same passage on-device since the last sync, the device version is kept and your Calibre edit is discarded.
 
@@ -67,7 +65,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 *(Not yet published — use the manual method below.)*
 
 ### Manual installation
-1. Download or clone this repository.
+1. Download or clone [laila-nabil/koreader-calibre-annotation-plugin](https://github.com/laila-nabil/koreader-calibre-annotation-plugin).
 2. Run the packaging script:
    ```
    python package.py
@@ -86,13 +84,10 @@ In the plugin's config (right-click the toolbar button → Configure), map these
 
 | Config option | Suggested name | Column type |
 |--------------|---------------|-------------|
-| Percent read (float) | `#ko_progfloat` | Floating point |
-| Percent read (int) | `#ko_progint` | Integer |
-| Reading status | `#ko_status` | Text |
-| Rating | `#ko_rating` | Rating |
 | Annotations (HTML viewer) | `#ko_annotations` | Long text → **HTML** |
 | **Raw sidecar** *(required for two-way sync)* | `#ko_sidecar` | Long text → Plain text |
 | Date synced | `#ko_lastsync` | Date |
+| Date modified (USB only) | `#ko_lastmod` | Date |
 
 ### 2. Connect your Kobo
 
@@ -197,6 +192,8 @@ koreader_annotations/
 ---
 
 ## License
+
+GNU General Public License v3.0 (GPL-3.0).
 
 GNU GPL v3 — see [LICENSE](LICENSE).
 

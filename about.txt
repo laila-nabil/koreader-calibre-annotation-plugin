@@ -12,5 +12,6 @@ Features:
 - KOReader always wins on conflict (device is source of truth)
 - Auto-sync on device connection (optional)
 
+Repository: https://github.com/laila-nabil/koreader-calibre-annotation-plugin
 Forked from kyxap/koreader-calibre-plugin (GPL-3.0).
 Original author: harmtemolder & others.

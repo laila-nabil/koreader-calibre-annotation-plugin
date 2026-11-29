@@ -10,16 +10,13 @@ from PyQt5.Qt import (
     QComboBox,
     QCheckBox,
     QGroupBox,
-    QPushButton,
     QLabel,
     QLineEdit,
     QHBoxLayout,
     QVBoxLayout,
     QFormLayout,
     QWidget,
-    QSpinBox,
     QFrame,
-    QDialog,
     Qt,
 )
 from PyQt5.QtGui import QPixmap
@@ -73,134 +70,8 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 CUSTOM_COLUMN_DEFAULTS = {
-    # ---- Reading progress --------------------------------------------------
-    'column_percent_read': {
-        'column_heading': _('KOReader Precise Progress'),
-        'datatype': 'float',
-        'additional_params': {'number_format': '{:.2%}'},
-        'description': _('Reading progress (decimal precision).'),
-        'default_lookup_name': '#ko_progfloat',
-        'config_label': _('Percent read (float):'),
-        'config_tool_tip': _('Floating point progress, e.g. 0.4523.'),
-        'data_source': 'sidecar',
-        'data_location': ['percent_finished'],
-        'transform': (lambda value: float(value)),
-    },
-    'column_percent_read_int': {
-        'column_heading': _('KOReader Progress'),
-        'datatype': 'int',
-        'additional_params': {'number_format': '{}%'},
-        'description': _('Reading progress as integer percentage.'),
-        'default_lookup_name': '#ko_progint',
-        'config_label': _('Percent read (int):'),
-        'config_tool_tip': _('Integer progress 0–100.'),
-        'data_source': 'sidecar',
-        'data_location': ['percent_finished'],
-        'transform': (lambda value: round(float(value) * 100)),
-    },
-
-    # ---- Reading status ----------------------------------------------------
-    'column_status': {
-        'column_heading': _('KOReader Book Status'),
-        'datatype': 'text',
-        'description': _('Reading status: reading / complete / abandoned.'),
-        'default_lookup_name': '#ko_status',
-        'config_label': _('Reading status (text):'),
-        'config_tool_tip': _('Text column: "reading", "complete", or "abandoned".'),
-        'data_source': 'sidecar',
-        'data_location': ['summary', 'status'],
-    },
-    'column_status_bool': {
-        'column_heading': _('KOReader Finished Y/N'),
-        'datatype': 'bool',
-        'description': _('Yes = finished, No = everything else.'),
-        'default_lookup_name': '#ko_statusbool',
-        'config_label': _('Reading status (yes/no):'),
-        'config_tool_tip': _('Yes/No column: Yes if finished.'),
-        'data_source': 'sidecar',
-        'data_location': ['summary', 'status'],
-        'transform': (lambda val: bool(val == 'complete')),
-    },
-
-    # ---- Dates -------------------------------------------------------------
-    'column_last_read_location': {
-        'column_heading': _('KOReader Last Location'),
-        'datatype': 'text',
-        'description': _('Last reading position (xpointer).'),
-        'default_lookup_name': '#ko_loc',
-        'config_label': _('Last read location:'),
-        'config_tool_tip': _('Text column for the last reading position.'),
-        'data_source': 'sidecar',
-        'data_location': ['last_xpointer'],
-    },
-    'column_date_book_started': {
-        'column_heading': _('Date KOReader Started'),
-        'datatype': 'datetime',
-        'description': _('Date the book was first opened in KOReader.'),
-        'default_lookup_name': '#ko_start',
-        'config_label': _('Date started:'),
-        'config_tool_tip': _('Date column, set once when reading starts.'),
-        'data_source': 'sidecar',
-        'data_location': ['calculated', 'date_book_started'],
-    },
-    'column_date_book_finished': {
-        'column_heading': _('Date KOReader Finished'),
-        'datatype': 'datetime',
-        'description': _('Date the book was marked finished in KOReader.'),
-        'default_lookup_name': '#ko_finish',
-        'config_label': _('Date finished:'),
-        'config_tool_tip': _('Date column, set once when finished.'),
-        'data_source': 'sidecar',
-        'data_location': ['calculated', 'date_book_finished'],
-    },
-    'column_date_synced': {
-        'column_heading': _('Date KOReader Synced'),
-        'datatype': 'datetime',
-        'description': _('Timestamp of the last sync from KOReader.'),
-        'default_lookup_name': '#ko_lastsync',
-        'config_label': _('Date synced:'),
-        'config_tool_tip': _('Date column recording last sync time.'),
-        'data_source': 'sidecar',
-        'data_location': ['calculated', 'date_synced'],
-    },
-    'column_date_sidecar_modified': {
-        'column_heading': _('Date KOReader Modified'),
-        'datatype': 'datetime',
-        'description': _('Sidecar file modification time (USB only).'),
-        'default_lookup_name': '#ko_lastmod',
-        'config_label': _('Date modified (USB only):'),
-        'config_tool_tip': _('Date column for sidecar mtime. USB only; always empty over wireless.'),
-        'data_source': 'sidecar',
-        'data_location': ['calculated', 'date_sidecar_modified'],
-    },
-
-    # ---- Ratings & reviews -------------------------------------------------
-    'column_rating': {
-        'first_in_group': True,
-        'column_heading': _('KOReader Rating'),
-        'datatype': 'rating',
-        'description': _('Book rating from KOReader (1–5 stars).'),
-        'default_lookup_name': '#ko_rating',
-        'config_label': _('Rating:'),
-        'config_tool_tip': _('Rating column (Calibre uses 1–10 scale; KOReader 1–5 is doubled).'),
-        'data_source': 'sidecar',
-        'data_location': ['summary', 'rating'],
-        'transform': (lambda value: value * 2),  # KOReader 5-pt → Calibre 10-pt
-    },
-    'column_review': {
-        'column_heading': _('KOReader Review'),
-        'datatype': 'comments',
-        'description': _('Book review written in KOReader.'),
-        'default_lookup_name': '#ko_review',
-        'config_label': _('Review:'),
-        'config_tool_tip': _('Long text column for the KOReader book review.'),
-        'data_source': 'sidecar',
-        'data_location': ['summary', 'note'],
-    },
-
     # ---- Annotations -------------------------------------------------------
     'column_annotations': {
-        'first_in_group': 'Annotations',
         'column_heading': _('KOReader Annotations'),
         'datatype': 'comments',
         'description': _('All highlights, notes, and bookmarks from KOReader (HTML).'),
@@ -239,20 +110,27 @@ CUSTOM_COLUMN_DEFAULTS = {
         )),
     },
 
-    # ---- MD5 (for ProgressSync) -------------------------------------------
-    'column_md5': {
-        'first_in_group': True,
-        'column_heading': _('KOReader MD5'),
-        'datatype': 'text',
-        'description': _('MD5 hash used by KOReader ProgressSync.'),
-        'default_lookup_name': '#ko_md5',
-        'config_label': _('MD5 hash:'),
-        'config_tool_tip': _(
-            'Text column for the KOReader MD5 hash.\n'
-            'Required to use ProgressSync server integration.'
-        ),
+    # ---- Sync timestamps ---------------------------------------------------
+    'column_date_synced': {
+        'first_in_group': 'Sync Metadata',
+        'column_heading': _('Date KOReader Synced'),
+        'datatype': 'datetime',
+        'description': _('Timestamp of the last annotation sync from KOReader.'),
+        'default_lookup_name': '#ko_lastsync',
+        'config_label': _('Date synced:'),
+        'config_tool_tip': _('Date column recording last sync time.'),
         'data_source': 'sidecar',
-        'data_location': ['partial_md5_checksum'],
+        'data_location': ['calculated', 'date_synced'],
+    },
+    'column_date_sidecar_modified': {
+        'column_heading': _('Date KOReader Modified'),
+        'datatype': 'datetime',
+        'description': _('Sidecar file modification time (USB only).'),
+        'default_lookup_name': '#ko_lastmod',
+        'config_label': _('Date modified (USB only):'),
+        'config_tool_tip': _('Date column for sidecar mtime. USB only; always empty over wireless.'),
+        'data_source': 'sidecar',
+        'data_location': ['calculated', 'date_sidecar_modified'],
     },
 }
 
@@ -266,13 +144,6 @@ CHECKBOXES = {
         'config_tool_tip': (
             'Only update Calibre metadata if the sidecar is newer than the '
             'current Calibre data. Requires the "Date Modified" column.'
-        ),
-    },
-    'checkbox_no_sync_if_finished': {
-        'config_label': 'No sync if book has already been finished',
-        'config_tool_tip': (
-            'Skip books already marked as complete. Requires a status or '
-            'progress column.'
         ),
     },
     'checkbox_enable_automatic_sync': {
@@ -290,20 +161,6 @@ CHECKBOXES = {
             'on conflict — only your Calibre-side edits are pushed.'
         ),
     },
-    'checkbox_enable_scheduled_progressync': {
-        'config_label': 'Daily ProgressSync (via KOReader sync server)',
-        'config_tool_tip': (
-            'Sync reading progress daily using KOReader\'s ProgressSync server. '
-            'Requires MD5, progress, and status columns.'
-        ),
-    },
-    'checkbox_skip_ssl_verification': {
-        'config_label': 'Skip SSL verification for ProgressSync',
-        'config_tool_tip': (
-            'Disable SSL certificate checks when connecting to the ProgressSync '
-            'server. Only use with trusted servers / self-signed certs.'
-        ),
-    },
 }
 
 # ---------------------------------------------------------------------------
@@ -316,11 +173,6 @@ for _col in CUSTOM_COLUMN_DEFAULTS:
 for _chk in CHECKBOXES:
     CONFIG.defaults[_chk] = False
 
-CONFIG.defaults['progress_sync_url'] = 'https://sync.koreader.rocks:443'
-CONFIG.defaults['progress_sync_username'] = ''
-CONFIG.defaults['progress_sync_password'] = ''
-CONFIG.defaults['scheduleSyncHour'] = 4
-CONFIG.defaults['scheduleSyncMinute'] = 0
 CONFIG.defaults['export_path'] = ''   # Default export directory
 
 if numeric_version >= (5, 5, 0):
@@ -387,7 +239,6 @@ class ConfigWidget(QWidget):
         layout.addWidget(create_separator())
         layout.addWidget(QLabel('<b>Sync Options</b>'))
         layout.addLayout(self.add_checkbox('checkbox_sync_if_more_recent'))
-        layout.addLayout(self.add_checkbox('checkbox_no_sync_if_finished'))
         layout.addLayout(self.add_checkbox('checkbox_enable_automatic_sync'))
         layout.addLayout(self.add_checkbox('checkbox_enable_two_way_sync'))
 
@@ -402,44 +253,7 @@ class ConfigWidget(QWidget):
         export_layout.addWidget(self.export_path_input)
         layout.addLayout(export_layout)
 
-        # ---- ProgressSync --------------------------------------------------
-        layout.addWidget(create_separator())
-        ps_header = QLabel(
-            'ProgressSync lets you update reading progress wirelessly via the '
-            'KOReader sync server. Requires the MD5, progress, and status columns.'
-        )
-        ps_header.setWordWrap(True)
-        layout.addWidget(ps_header)
-        layout.addLayout(self.add_checkbox('checkbox_skip_ssl_verification'))
-
-        sched_layout = QHBoxLayout()
-        sched_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        sched_layout.addLayout(self.add_checkbox('checkbox_enable_scheduled_progressync'))
-        sched_layout.addWidget(QLabel('Scheduled time:'))
-        self.schedule_hour_input = QSpinBox()
-        self.schedule_hour_input.setRange(0, 23)
-        self.schedule_hour_input.setValue(CONFIG['scheduleSyncHour'])
-        self.schedule_hour_input.setSuffix('h')
-        self.schedule_hour_input.wheelEvent = lambda event: event.ignore()
-        sched_layout.addWidget(self.schedule_hour_input)
-        sched_layout.addWidget(QLabel(':'))
-        self.schedule_minute_input = QSpinBox()
-        self.schedule_minute_input.setRange(0, 59)
-        self.schedule_minute_input.setValue(CONFIG['scheduleSyncMinute'])
-        self.schedule_minute_input.setSuffix('m')
-        self.schedule_minute_input.wheelEvent = lambda event: event.ignore()
-        sched_layout.addWidget(self.schedule_minute_input)
-        layout.addLayout(sched_layout)
-
-        ps_button = QPushButton('Configure ProgressSync Account', self)
-        ps_button.clicked.connect(self.show_progress_sync_popup)
-        layout.addWidget(ps_button)
-
     # -----------------------------------------------------------------------
-
-    def show_progress_sync_popup(self):
-        self.progress_sync_popup = ProgressSyncPopup(self)
-        self.progress_sync_popup.show()
 
     def save_settings(self):
         debug_print = partial(module_debug_print, 'ConfigWidget:save_settings:')
@@ -450,11 +264,6 @@ class ConfigWidget(QWidget):
             or CONFIG['checkbox_enable_automatic_sync'] != (
                 CHECKBOXES['checkbox_enable_automatic_sync']['checkbox'].checkState() == Qt.CheckState.Checked
             )
-            or CONFIG['checkbox_enable_scheduled_progressync'] != (
-                CHECKBOXES['checkbox_enable_scheduled_progressync']['checkbox'].checkState() == Qt.CheckState.Checked
-            )
-            or CONFIG['scheduleSyncHour'] != self.schedule_hour_input.value()
-            or CONFIG['scheduleSyncMinute'] != self.schedule_minute_input.value()
         )
 
         for config_name, metadata in CUSTOM_COLUMN_DEFAULTS.items():
@@ -463,8 +272,6 @@ class ConfigWidget(QWidget):
         for config_name in CHECKBOXES:
             CONFIG[config_name] = CHECKBOXES[config_name]['checkbox'].checkState() == Qt.CheckState.Checked
 
-        CONFIG['scheduleSyncHour'] = self.schedule_hour_input.value()
-        CONFIG['scheduleSyncMinute'] = self.schedule_minute_input.value()
         CONFIG['export_path'] = self.export_path_input.text().strip()
 
         debug_print('new CONFIG = ', CONFIG)
@@ -556,63 +363,9 @@ class ConfigWidget(QWidget):
         for key, column in custom_columns.items():
             if column['datatype'] == datatype:
                 available[key] = column
-        if datatype == 'rating':
-            ratings_name = self.action.gui.library_view.model().orig_headers['rating']
-            available['rating'] = {'name': ratings_name}
         if only_is_multiple:
             available = {k: v for k, v in available.items() if v.get('is_multiple', False) != {}}
         return available
-
-
-# ---------------------------------------------------------------------------
-# Sub-dialogs
-# ---------------------------------------------------------------------------
-
-class ProgressSyncPopup(QDialog):
-    """Dialog to configure the KOReader ProgressSync server credentials."""
-
-    def __init__(self, parent):
-        QDialog.__init__(self, parent)
-        self.setWindowTitle('Configure ProgressSync Account')
-        self.setMinimumWidth(400)
-        layout = QVBoxLayout(self)
-
-        layout.addWidget(QLabel('ProgressSync Server URL:'))
-        self.url_input = QLineEdit(self)
-        self.url_input.setText(CONFIG['progress_sync_url'])
-        layout.addWidget(self.url_input)
-
-        layout.addWidget(QLabel('Username:'))
-        self.username_input = QLineEdit(self)
-        self.username_input.setText(CONFIG['progress_sync_username'])
-        layout.addWidget(self.username_input)
-
-        layout.addWidget(QLabel('Password:'))
-        self.password_input = QLineEdit(self)
-        self.password_input.setEchoMode(QLineEdit.Password)
-        layout.addWidget(self.password_input)
-
-        note = QLabel(
-            'Enter the ProgressSync server URL and your credentials.\n'
-            'Your password is stored as an MD5 hash.\n'
-            'Requires: MD5, progress (int or float), and status text columns.'
-        )
-        note.setWordWrap(True)
-        layout.addWidget(note)
-
-        save_btn = QPushButton('Save', self)
-        save_btn.clicked.connect(self._save)
-        layout.addWidget(save_btn)
-
-    def _save(self):
-        import hashlib
-        CONFIG['progress_sync_url'] = self.url_input.text().strip()
-        CONFIG['progress_sync_username'] = self.username_input.text().strip()
-        if self.password_input.text():
-            CONFIG['progress_sync_password'] = hashlib.md5(
-                self.password_input.text().encode()
-            ).hexdigest()
-        self.accept()
 
 
 # ---------------------------------------------------------------------------

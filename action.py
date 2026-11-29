@@ -3,11 +3,10 @@
 """Main InterfaceAction for KOReader Annotations Calibre plugin.
 
 Handles:
-- Syncing KOReader sidecar files → Calibre (always, KOReader wins)
+- Syncing KOReader sidecar annotations → Calibre (always, KOReader wins)
 - Pushing edited notes from Calibre → KOReader sidecar (two-way)
 - Opening the annotation viewer dialog
 - Auto-sync on device connection
-- ProgressSync server integration
 - Export actions
 """
 
@@ -15,16 +14,14 @@ import io
 import json
 import os
 import re
-import ssl
 import time
 from datetime import datetime
 from enum import Enum, auto
 from functools import partial
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 from PyQt5.Qt import (
     QApplication,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QIcon,
@@ -35,8 +32,6 @@ from PyQt5.Qt import (
     QTableWidget,
     QTableWidgetItem,
     QThread,
-    QTimer,
-    QTime,
     QUrl,
     QVBoxLayout,
     Qt,
@@ -227,14 +222,6 @@ class KOReaderAnnotationsAction(InterfaceAction):
         self.qaction.menu().addSeparator()
 
         self.create_menu_action(
-            self.qaction.menu(), 'Sync from ProgressSync', 'Sync from ProgressSync',
-            icon='convert.png',
-            description='Update reading progress from KOReader ProgressSync server.',
-            triggered=self.sync_progress_from_progresssync,
-        )
-        self.qaction.menu().addSeparator()
-
-        self.create_menu_action(
             self.qaction.menu(), 'Configure', 'Configure',
             icon='config.png',
             description='Configure KOReader Annotations plugin.',
@@ -250,10 +237,6 @@ class KOReaderAnnotationsAction(InterfaceAction):
         # Auto-sync on device connection
         if CONFIG['checkbox_enable_automatic_sync']:
             device_signals.device_metadata_available.connect(self._on_device_connected)
-
-        # Scheduled ProgressSync
-        if CONFIG['checkbox_enable_scheduled_progressync']:
-            self._start_scheduled_progress_sync()
 
     def apply_settings(self):
         pass
@@ -275,7 +258,7 @@ class KOReaderAnnotationsAction(InterfaceAction):
         return about.exec()
 
     def show_readme(self):
-        open_url(QUrl('https://github.com/kyxap/koreader-calibre-plugin#readme'))
+        open_url(QUrl('https://github.com/laila-nabil/koreader-calibre-annotation-plugin#readme'))
 
     def show_annotations_dialog(self):
         """Open the annotation viewer for the currently selected book."""
@@ -491,16 +474,9 @@ class KOReaderAnnotationsAction(InterfaceAction):
 
         parsed.setdefault('calculated', {})
 
-        # Ensure summary exists
-        parsed.setdefault('summary', {'status': 'unknown', 'modified': datetime.now().strftime('%Y-%m-%d')})
-
         is_usb = self.is_usb_device(device)
         for key, task in [
             ('date_synced', lambda: datetime.now().replace(tzinfo=local_tz)),
-            ('date_status_changed', lambda: datetime.strptime(
-                parsed['summary'].get('modified', datetime.now().strftime('%Y-%m-%d')),
-                '%Y-%m-%d'
-            ).replace(tzinfo=local_tz)),
             ('date_sidecar_modified', lambda: datetime.fromtimestamp(
                 os.path.getmtime(path) if is_usb and os.path.exists(path) else time.time()
             ).replace(tzinfo=local_tz)),
@@ -562,7 +538,6 @@ class KOReaderAnnotationsAction(InterfaceAction):
             return OperationStatus.SKIP, {'result': 'UUID not found in Calibre library'}
 
         metadata = db.get_metadata(book_id)
-        read_pct_key = CONFIG['column_percent_read'] or CONFIG['column_percent_read_int']
 
         # Skip if changes are not newer
         if CONFIG['checkbox_sync_if_more_recent']:
@@ -571,14 +546,6 @@ class KOReaderAnnotationsAction(InterfaceAction):
             new_mod = keys_values.get(mod_key)
             if cur_mod and new_mod and cur_mod.timestamp() >= new_mod.timestamp():
                 return OperationStatus.SKIP, {'result': 'skipped – Calibre data is newer'}
-
-        # Skip if already finished
-        if CONFIG['checkbox_no_sync_if_finished']:
-            status_key = CONFIG['column_status']
-            cur_pct = metadata.get(read_pct_key)
-            cur_status = metadata.get(status_key)
-            if (cur_pct is not None and cur_pct >= 100) or cur_status == 'complete':
-                return OperationStatus.SKIP, {'result': 'skipped – book already finished'}
 
         update_log = {}
         changed_keys = []
@@ -661,26 +628,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
 
                     # Build column → value mapping
                     keys_values = {}
-                    summary = sidecar.get('summary', {})
 
                     for config_name, col_meta in COLUMNS.items():
                         target = CONFIG[config_name]
                         if not target:
                             continue
-
-                        # Special handling for start/finish dates (write-once)
-                        if config_name == 'column_date_book_started':
-                            if self.db.get_metadata(book_id).get(target) is None \
-                                    and summary.get('status') == 'reading':
-                                sidecar['calculated']['date_book_started'] = (
-                                    sidecar['calculated'].get('date_status_changed')
-                                )
-                        if config_name == 'column_date_book_finished':
-                            if self.db.get_metadata(book_id).get(target) is None \
-                                    and summary.get('status') == 'complete':
-                                sidecar['calculated']['date_book_finished'] = (
-                                    sidecar['calculated'].get('date_status_changed')
-                                )
 
                         value = sidecar
                         for key in col_meta['data_location']:
@@ -689,10 +641,6 @@ class KOReaderAnnotationsAction(InterfaceAction):
                             else:
                                 value = None
                                 break
-
-                        # MD5 fallback
-                        if config_name == 'column_md5' and value is None:
-                            value = sidecar.get('stats', {}).get('md5')
 
                         if value is None:
                             continue
@@ -981,113 +929,6 @@ class KOReaderAnnotationsAction(InterfaceAction):
             )
             icon = 'info' if num_fail == 0 else 'warn'
             SyncResultDialog(self.gui, 'Push missing sidecars', msg, results, icon)
-
-    # -----------------------------------------------------------------------
-    # ProgressSync server
-    # -----------------------------------------------------------------------
-
-    def sync_progress_from_progresssync(self, silent: bool = False):
-        """Update reading progress from KOReader's cloud ProgressSync server."""
-        debug_print = partial(module_debug_print, 'sync_progress_from_progresssync:')
-
-        md5_col = CONFIG.get('column_md5', '')
-        if not md5_col:
-            error_dialog(self.gui, 'No MD5 column', 'MD5 column not mapped.', show=True)
-            return
-        if not CONFIG.get('progress_sync_password'):
-            error_dialog(self.gui, 'Not logged in', 'Add ProgressSync credentials in settings.', show=True)
-            return
-
-        read_key = CONFIG['column_percent_read_int'] or CONFIG['column_percent_read']
-        status_key = CONFIG['column_status']
-        if not read_key or not status_key:
-            error_dialog(
-                self.gui, 'Missing columns',
-                'Progress and status columns must be mapped.', show=True
-            )
-            return
-
-        db = self.gui.current_db.new_api
-        books = db.search(f'{md5_col}:!"" ')
-
-        ssl_ctx = ssl.create_default_context()
-        if CONFIG.get('checkbox_skip_ssl_verification'):
-            ssl_ctx.check_hostname = False
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-
-        headers = {
-            'x-auth-user': CONFIG['progress_sync_username'],
-            'x-auth-key': CONFIG['progress_sync_password'],
-            'Accept': 'application/vnd.koreader.v1+json',
-            'User-Agent': f'CalibreKOReaderAnnotations/{self.version}',
-        }
-
-        results = []
-        num_success = num_skip = 0
-
-        for book_id in books:
-            metadata = db.get_metadata(book_id)
-            md5 = metadata.get(md5_col)
-            uuid = metadata.get('uuid')
-            title = metadata.get('title')
-
-            if (metadata.get(status_key) not in (None, 'reading')) or \
-               (metadata.get(read_key) is not None and metadata.get(read_key) >= 100):
-                num_skip += 1
-                continue
-
-            try:
-                url = f'{CONFIG["progress_sync_url"]}/syncs/progress/{md5}'
-                with urlopen(Request(url, headers=headers), timeout=20, context=ssl_ctx) as resp:
-                    data = json.loads(resp.read().decode())
-                if not data:
-                    num_skip += 1
-                    continue
-
-                pct = round(data.get('percentage', 0) * 100)
-                update = {}
-                if read_key:
-                    update[read_key] = pct
-                if status_key:
-                    update[status_key] = 'complete' if pct >= 100 else 'reading'
-                loc_key = CONFIG.get('column_last_read_location', '')
-                if loc_key:
-                    update[loc_key] = data.get('progress', '')
-
-                self.update_metadata(uuid, db, update)
-                results.append({'title': title, 'pct': pct})
-                num_success += 1
-
-            except (HTTPError, URLError) as exc:
-                debug_print(f'ProgressSync failed for {title}:', exc)
-                num_skip += 1
-
-        if not silent:
-            msg = (
-                f'Books with MD5: {len(books)}\n'
-                f'Updated: {num_success}\n'
-                f'Skipped: {num_skip}'
-            )
-            SyncResultDialog(
-                self.gui, 'ProgressSync complete', msg, results,
-                'info' if num_skip == 0 else 'warn',
-            )
-
-    def _start_scheduled_progress_sync(self):
-        def _task():
-            QTimer.singleShot(24 * 3600 * 1000, _task)
-            self.sync_progress_from_progresssync(silent=not DEBUG)
-
-        def _start():
-            now = QTime.currentTime()
-            target = QTime(CONFIG['scheduleSyncHour'], CONFIG['scheduleSyncMinute'])
-            diff = now.msecsTo(target)
-            if diff < 0:
-                diff += 86_400_000
-            QTimer.singleShot(diff, _task)
-
-        _start()
-
 
 # ---------------------------------------------------------------------------
 # Small helper dialogs
