@@ -1,17 +1,26 @@
-KOReader Annotations Plugin for Calibre
+KOReader Annotations for Calibre
 Version 1.0.0
 
-Two-way synchronization of KOReader highlights, notes, and bookmarks with Calibre.
+Two-way sync of highlights, notes and bookmarks between KOReader and Calibre.
 
 Features:
-- Sync KOReader annotations to Calibre (highlights, notes, bookmarks)
-- Push edited notes from Calibre back to your KOReader device
-- Rich annotation viewer dialog with search, filter, and inline editing
-- Export annotations to JSON, Markdown, or HTML
-- Supports both USB and KOReader wireless connection
-- KOReader always wins on conflict (device is source of truth)
-- Auto-sync on device connection (optional)
+- Pull annotations from KOReader over USB or KOReader's wireless Calibre driver
+- Scan main memory and both SD card slots (carda / cardb)
+- Push edited notes back to KOReader (the device always wins on conflict)
+- Viewer with live search, type/color filters and inline note editing
+- Backup annotations to JSON, Markdown or HTML
+- Optional auto-sync when a device connects
+
+Before syncing:
+- Books must be in your Calibre library and carry a Calibre UUID on the device.
+  Books copied manually, or sent wirelessly by older KOReader builds, may lose
+  that UUID and will be reported as "skipped - no Calibre UUID".
+- KOReader's "Document metadata folder" setting must be "doc" or "dir".
+  The "hash" layout is not supported.
+
+If books or annotations are missing, read the "Troubleshooting" section of
+the plugin README.
 
 Repository: https://github.com/laila-nabil/koreader-calibre-annotation-plugin
-Forked from kyxap/koreader-calibre-plugin (GPL-3.0).
-Original author: harmtemolder & others.
+License: GNU GPL v3 (see LICENSE).
+Bundled Lua parser (slpp.py): MIT, copyright SirAnthony.

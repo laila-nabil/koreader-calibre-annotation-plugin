@@ -6,7 +6,7 @@ Guide for AI coding agents working on this repository.
 
 **KOReader Annotations** is a Calibre plugin providing **two-way sync** between KOReader `.sdr/metadata.<ext>.lua` sidecar files on e-readers (USB or KOReader wireless `SMART_DEVICE_APP`) and Calibre custom columns, plus an in-Calibre annotation viewer/editor and JSON/Markdown/HTML export.
 
-- Forked from `kyxap/koreader-calibre-plugin` (GNU GPLv3).
+- Licensed under GNU GPLv3.
 - `slpp.py` is a bundled pure-Python Lua table parser/serializer (MIT, © SirAnthony).
 - Minimum Calibre version: `5.0.1` (Python 3).
 

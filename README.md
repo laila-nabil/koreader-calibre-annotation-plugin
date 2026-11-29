@@ -3,7 +3,8 @@
 A **two-way sync** plugin for Calibre that reads and writes KOReader highlights, notes, and bookmarks on your e-reader, lets you read and edit them inside Calibre, and backs them up to JSON, Markdown, or HTML.
 
 Repository: [laila-nabil/koreader-calibre-annotation-plugin](https://github.com/laila-nabil/koreader-calibre-annotation-plugin)  
-Forked from [kyxap/koreader-calibre-plugin](https://github.com/kyxap/koreader-calibre-plugin) (GPL-3.0).
+License: GPL-3.0.  
+Background and troubleshooting discussion: [Claude share](https://claude.ai/share/8932f99f-80b6-4939-8eb9-fd4d87e76756).
 
 ---
 
@@ -113,6 +114,52 @@ Click the **KOReader Annotations** toolbar button to pull all annotations from t
 > **Important**: The Raw sidecar column (`#ko_sidecar`) must be mapped for two-way sync to work.
 >
 > Note edits are matched to device annotations by a stable identity (`datetime`, text, chapter, page, type, pen) rather than by Lua table key. This keeps pushes working after the JSON round trip through Calibre, and preserves your original annotation keys/order when saving edits.
+
+---
+
+## Troubleshooting: missing books or annotations
+
+After a sync, the results dialog lists every book with its status. That status is the fastest way to find the cause — look for `skipped – ...` and `failed – ...` entries.
+
+### A book is skipped with "no Calibre UUID"
+
+This is the most common cause when books are sent **wirelessly** from Calibre to KOReader. The plugin matches a device book to your Calibre library by its Calibre UUID; without it there is no reliable match, so the book is skipped.
+
+- Update KOReader. Older builds could drop the `uuid` field from `.metadata.calibre` after a wireless transfer; KOReader fixed this in March 2026 by preserving the UUID during metadata serialisation. Recheck the book after updating.
+- Re-send the affected book from Calibre, preferably over **USB** so the Kobo driver writes the UUID into the device metadata cache.
+- On the device, open `.metadata.calibre` (or `.adds/.../.metadata.calibre` when using the wireless home folder) and confirm the entry for that book contains `"uuid": "..."`. If the field is missing, Calibre cannot associate the book with your library.
+- Books copied by hand (file manager, ADB, cloud sync) have no UUID at all. Send them from Calibre instead.
+
+If most of your books arrive wirelessly, updating KOReader is the single most effective fix. The plugin itself cannot safely guess which Calibre book a UUID-less file belongs to.
+
+### A book on an SD card is not synced
+
+Main memory and both SD card slots (`carda` and `cardb`) are scanned. If SD-card books are still missing:
+
+- Rebuild and reinstall the plugin ZIP with `python package.py` — older builds called `device.books()` without card arguments and only saw main memory.
+- Make sure the SD card is mounted and Calibre shows the books in its Device view. Books that Calibre does not list cannot be discovered.
+
+### The sync says "no sidecar yet"
+
+KOReader creates `<book>.sdr/metadata.<ext>.lua` only after the book has been opened in KOReader at least once. Open each affected book in KOReader once, then sync again.
+
+### Books in hidden folders are skipped
+
+Books under hidden directories such as `.kobo/kepub` (Kobo's virtual library) are ignored. Move those books into a normal folder such as `/mnt/onboard/Books/`. KOReader stores virtual-library sidecars under `.adds/koreader/docsettings/`, outside the book folder.
+
+### KOReader uses the "hash" metadata layout
+
+Only the `doc` (sidecar next to the book) and `dir` (central `koreader/docsettings` tree) layouts are supported. In KOReader's settings, find **Document metadata folder** / **Book metadata location** (under Document settings) and choose **Document folder** or **docsettings folder**. The plugin does not support the hashed layout.
+
+### Only some annotations appear for a book
+
+- Check the viewer filters: **Type**, **Color**, and the search box must be set to **All** / empty to show every annotation.
+- Note pushes are skipped when the device annotation's `datetime` no longer matches the stored value. KOReader wins those conflicts: the device version is kept and the Calibre note edit is not pushed.
+- The viewer only displays `highlight`, `note`, and `bookmark` entries from the `annotations` (or `bookmarks`) table.
+
+### Still stuck
+
+Enable Calibre's debug output and run a sync; the plugin logs the number of discovered sidecar paths and the reason each book was skipped. Compare that list with the books you expected. Background notes for this plugin: [Claude share](https://claude.ai/share/8932f99f-80b6-4939-8eb9-fd4d87e76756).
 
 ---
 

@@ -3,7 +3,6 @@
 """KOReader Annotations Plugin for Calibre.
 
 Two-way sync of KOReader highlights, notes, and bookmarks with Calibre.
-Forked from kyxap/koreader-calibre-plugin (GPL-3.0).
 """
 
 import json
