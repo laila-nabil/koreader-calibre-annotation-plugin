@@ -47,6 +47,10 @@ from calibre.gui2.dialogs.message_box import MessageBox
 from calibre.utils.iso8601 import local_tz, utc_tz
 
 from calibre_plugins.koreader_annotations import DEBUG, DRY_RUN, PYDEVD, KOReaderAnnotations
+from calibre_plugins.koreader_annotations.annotation_sync import (
+    apply_calibre_note_edits,
+    merge_note_edits,
+)
 from calibre_plugins.koreader_annotations.config import (
     CONFIG,
     CUSTOM_COLUMN_DEFAULTS as COLUMNS,
@@ -785,45 +789,22 @@ class KOReaderAnnotationsAction(InterfaceAction):
                     num_fail += 1
                 continue
 
-            # Merge: KOReader always wins.  We only update annotations whose
-            # 'notes' field was edited in Calibre AND whose 'datetime' on-device
-            # still matches the timestamp we stored (meaning the user hasn't
-            # re-annotated that spot on-device since the last sync).
-            calibre_anns = calibre_sidecar.get('annotations') or calibre_sidecar.get('bookmarks') or {}
-            device_anns = device_sidecar.get('annotations') or {}
-
-            if not isinstance(calibre_anns, dict):
-                calibre_anns = {i + 1: a for i, a in enumerate(calibre_anns)}
-            if not isinstance(device_anns, dict):
-                device_anns = {i + 1: a for i, a in enumerate(device_anns)}
-
-            any_change = False
-            for key, cal_ann in calibre_anns.items():
-                dev_ann = device_anns.get(key)
-                if dev_ann is None:
-                    continue
-                # KOReader wins if device datetime differs
-                if cal_ann.get('datetime') != dev_ann.get('datetime'):
-                    continue
-                # Push note edit if it differs
-                cal_note = cal_ann.get('note') or cal_ann.get('notes', '')
-                dev_note = dev_ann.get('note') or dev_ann.get('notes', '')
-                if cal_note != dev_note:
-                    dev_ann['note'] = cal_note
-                    device_anns[key] = dev_ann
-                    any_change = True
-
-            if not any_change:
+            # Merge: KOReader always wins. Note edits are matched by a stable
+            # annotation identity (including datetime), not by table key:
+            # Calibre's JSON round trip turns Lua's numeric keys into strings,
+            # so key-based matching never found the device annotation.
+            merged, pushed_keys = merge_note_edits(calibre_sidecar, device_sidecar)
+            if merged is None:
                 num_skip += 1
                 results.append({'title': title, 'result': 'no note edits to push'})
                 continue
 
-            # Update annotations in device sidecar dict and write back
-            merged = dict(device_sidecar)
-            merged.pop('calculated', None)
-            merged['annotations'] = device_anns
             status, detail = self._write_sidecar_to_device(device, path, merged)
-            results.append({'title': title, **detail})
+            results.append({
+                'title': title,
+                **detail,
+                'pushed_annotations': pushed_keys,
+            })
             if status == 'success':
                 num_pushed += 1
             else:
@@ -850,10 +831,9 @@ class KOReaderAnnotationsAction(InterfaceAction):
         if not sidecar_col and not ann_col:
             return
 
-        # Merge edits back into sidecar dict
-        updated_sidecar = dict(sidecar_dict)
-        ann_dict = {i + 1: a for i, a in enumerate(edited_annotations)}
-        updated_sidecar['annotations'] = ann_dict
+        # Apply edits to the original annotations, preserving KOReader's keys
+        # and order (the dialog returns a list sorted by datetime).
+        updated_sidecar = apply_calibre_note_edits(sidecar_dict, edited_annotations)
 
         metadata = db.get_metadata(book_id)
         if sidecar_col:
@@ -863,7 +843,12 @@ class KOReaderAnnotationsAction(InterfaceAction):
             )
             metadata.set(sidecar_col, new_json)
         if ann_col:
-            metadata.set(ann_col, format_annotations_as_html(ann_dict))
+            anns = updated_sidecar.get('annotations') or updated_sidecar.get('bookmarks') or {}
+            if isinstance(anns, dict):
+                # Keep the original order rather than lexicographic string-key
+                # sorting (JSON round trips turn numeric keys into strings).
+                anns = list(anns.values())
+            metadata.set(ann_col, format_annotations_as_html(anns))
         db.set_metadata(book_id, metadata, set_title=False, set_authors=False)
 
     # -----------------------------------------------------------------------

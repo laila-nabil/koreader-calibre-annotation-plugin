@@ -11,6 +11,7 @@ OUTPUT_ZIP = os.path.join(ROOT_DIR, 'KOReaderAnnotations.zip')
 INCLUDE_FILES = [
     '__init__.py',
     'action.py',
+    'annotation_sync.py',
     'annotations_dialog.py',
     'config.py',
     'exporter.py',

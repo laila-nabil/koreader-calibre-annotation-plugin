@@ -33,13 +33,14 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 |------|----------------|
 | `__init__.py` | `InterfaceActionBase` (`KOReaderAnnotations`), plugin metadata, debug/dry-run flags, and HTML/Markdown annotation formatters. |
 | `action.py` | `KOReaderAnnotationsAction` (`InterfaceAction`): toolbar menu, USB/wireless device discovery, sidecar read/write, KOReader→Calibre sync, Calibre→KOReader two-way push, missing-sidecar restore, and auto-sync on connect. |
+| `annotation_sync.py` | Pure-Python helpers that match annotations by stable identity and apply note edits without renumbering KOReader keys (no Calibre/Qt dependencies). |
 | `config.py` | `CUSTOM_COLUMN_DEFAULTS` (column schemas & sidecar field transforms), `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt viewer/editor with search, type filter, pen-colour rows, inline note editor, and per-book export. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML backups. |
 | `slpp.py` | Pure-Python Lua table parser and serializer (`slpp`) used to decode and re-encode KOReader `.lua` sidecar files. |
 | `package.py` | Build script that packages the plugin files and `images/icon.png` into `KOReaderAnnotations.zip`. |
 | `plugin-import-name-koreader_annotations.txt` | Calibre marker file registering the `calibre_plugins.koreader_annotations` namespace. |
-| `tests/test_plugin.py` | Unit tests for `slpp.py`, annotation normalization, and JSON/Markdown/HTML exports (runnable without Calibre). |
+| `tests/test_plugin.py` | Unit tests for `slpp.py`, annotation normalization, two-way sync matching, and JSON/Markdown/HTML exports (runnable without Calibre). |
 
 ---
 
@@ -108,6 +109,8 @@ Click the **KOReader Annotations** toolbar button to pull all annotations from t
 5. When your Kobo is connected, choose **Push edits to KOReader** from the menu.
 
 > **Important**: The Raw sidecar column (`#ko_sidecar`) must be mapped for two-way sync to work.
+>
+> Note edits are matched to device annotations by a stable identity (`datetime`, text, chapter, page, type, pen) rather than by Lua table key. This keeps pushes working after the JSON round trip through Calibre, and preserves your original annotation keys/order when saving edits.
 
 ---
 
@@ -178,6 +181,7 @@ The plugin has a `DRY_RUN` flag in `__init__.py` — set it to `True` to prevent
 koreader_annotations/
 ├── __init__.py               # Plugin metadata + annotation formatting
 ├── action.py                 # Main InterfaceAction (sync, export, viewer)
+├── annotation_sync.py        # Stable-identity matching + note-edit helpers
 ├── config.py                 # Settings dialog + column defaults
 ├── annotations_dialog.py     # Annotation viewer/editor dialog
 ├── exporter.py               # JSON / Markdown / HTML export

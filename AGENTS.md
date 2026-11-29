@@ -18,6 +18,7 @@ Guide for AI coding agents working on this repository.
 |------|---------|
 | `__init__.py` | `KOReaderAnnotations(InterfaceActionBase)` plugin entry point, metadata, `DEBUG`/`DRY_RUN`/`PYDEVD` flags, and HTML/Markdown annotation formatters (`format_annotations_as_html`, etc.). |
 | `action.py` | `KOReaderAnnotationsAction(InterfaceAction)`: toolbar menu, USB/wireless device discovery, `.lua` sidecar read/write, KOReader → Calibre sync, Calibre → KOReader two-way push, missing-sidecar restore, and auto-sync on connect. |
+| `annotation_sync.py` | Pure-Python helpers for matching annotations by stable identity and applying note edits without renumbering KOReader keys. **No Calibre/Qt dependencies.** |
 | `config.py` | `SUPPORTED_DEVICES`, `CUSTOM_COLUMN_DEFAULTS`, `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt dialog for viewing, searching, filtering (`highlight`, `note`, `bookmark`), inline-editing notes, and exporting per-book annotations. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML. **No Calibre/Qt dependencies.** |
@@ -26,7 +27,7 @@ Guide for AI coding agents working on this repository.
 | `about.txt` | Plugin description bundled inside the zip. |
 | `plugin-import-name-koreader_annotations.txt` | **Required empty marker file** (0 bytes) that registers the `calibre_plugins.koreader_annotations` namespace in Calibre. Do not delete. |
 | `images/icon.png` | Plugin toolbar icon. |
-| `tests/test_plugin.py` | Unit tests for `slpp.py` and `exporter.py` (runnable without Calibre installed). |
+| `tests/test_plugin.py` | Unit tests for `slpp.py`, `exporter.py`, and `annotation_sync.py` (runnable without Calibre installed). |
 
 ---
 
@@ -49,20 +50,31 @@ This creates `KOReaderAnnotations.zip` in the repository root using `INCLUDE_FIL
 
 ---
 
+## Commit & Response Format
+
+- **Always end every final response with a suggested commit message** in a fenced code block. Use a concise Conventional Commit style (for example `fix(sync): ...`, `docs(agents): ...`) describing the work in that response. Do not claim a commit was made unless `git commit` was actually run.
+- **Every commit message must end with a signature line** identifying the model details and the IDE/tool used:
+  `— Big Pickle (opencode/big-pickle) · OpenCode (win32, shell: PowerShell)`
+  Substitute the actual model/provider/model ID and IDE/tool if different.
+- Final response order: summary of work/verification → suggested commit message (with its signature as the last line).
+
+---
+
 ## Architecture & Key Conventions
 
 1. **Calibre Namespace Imports**:
    - Inside Calibre plugin modules (`__init__.py`, `action.py`, `config.py`, `annotations_dialog.py`), intra-plugin imports use `calibre_plugins.koreader_annotations.<module>`.
    - Qt imports currently use `PyQt5.Qt` / `PyQt5.QtGui`.
 
-2. **Keep `slpp.py` and `exporter.py` Standalone**:
-   - `tests/test_plugin.py` imports `slpp` and `exporter` directly without Calibre or PyQt5 installed.
-   - Do **not** introduce `calibre.*` or `PyQt5.*` imports into `slpp.py` or `exporter.py`.
+2. **Keep `slpp.py`, `exporter.py`, and `annotation_sync.py` Standalone**:
+   - `tests/test_plugin.py` imports these modules directly without Calibre or PyQt5 installed.
+   - Do **not** introduce `calibre.*` or `PyQt5.*` imports into them.
 
 3. **Two-Way Sync & Conflict Resolution**:
    - **KOReader always wins on conflict.**
    - `#ko_sidecar` (Long text / Plain text) stores the raw sidecar JSON in Calibre; `#ko_annotations` (Long text / HTML) stores the rendered HTML.
    - Pushing a note edit from Calibre → KOReader only overwrites the device annotation if its `datetime` on the device still matches the `datetime` stored in `#ko_sidecar`.
+   - `annotation_sync.py` matches annotations by **stable identity** (`datetime`, `text`, `chapter`, `page`, `type`, `pen`), not by table key. JSON round trips turn Lua's integer keys into strings, and saving edits must not renumber them. Preserve original keys and container shape (list vs numbered dict) when writing back.
    - Note that KOReader Lua annotation tables can decode as either a Python `list` or a `dict` with integer keys (`1, 2, ...`). Helpers like `_normalise()` in `exporter.py` and `format_annotations_as_html()` in `__init__.py` handle both shapes—preserve this behavior.
 
 4. **Supported Devices**:
