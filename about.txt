@@ -10,8 +10,10 @@ Features:
 - Viewer with live search, type/color filters and inline note editing
 - Backup annotations to JSON, Markdown or HTML
 - Optional auto-sync when a device connects
+- Manual sync confirms the active Calibre library and connected device first
 
 Before syncing:
+- Sync writes only to the library currently open in Calibre. Switch libraries first if needed.
 - Books must be in your Calibre library and carry a Calibre UUID on the device.
   Books copied manually, or sent wirelessly by older KOReader builds, may lose
   that UUID and will be reported as "skipped - no Calibre UUID".

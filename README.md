@@ -101,6 +101,8 @@ Connect via **USB** or use **KOReader's built-in Calibre wireless driver** (KORe
 
 Click the **KOReader Annotations** toolbar button to pull all annotations from the device.
 
+> **Which Calibre library?** The plugin writes only to the library currently open in Calibre — it does not sync to every library or to a separate hidden "default" library. Before each manual sync a confirmation dialog shows the active library name/path and the connected device. Use Calibre's library switcher to open the intended library first. Auto-sync on device connection skips this prompt on purpose.
+
 ---
 
 ## Two-way sync (pushing edits back)
@@ -131,6 +133,10 @@ This is the most common cause when books are sent **wirelessly** from Calibre to
 - Books copied by hand (file manager, ADB, cloud sync) have no UUID at all. Send them from Calibre instead.
 
 If most of your books arrive wirelessly, updating KOReader is the single most effective fix. The plugin itself cannot safely guess which Calibre book a UUID-less file belongs to.
+
+### The sync targets the wrong library or device
+
+The plugin always uses the **currently open** Calibre library and the **currently connected** device. The confirmation dialog shown before a manual sync displays both; if either is wrong, click **No**, switch libraries in Calibre or reconnect the intended device, then run the sync again. Auto-sync on connection does not ask, so check the active library before connecting a device when auto-sync is enabled.
 
 ### A book on an SD card is not synced
 

@@ -26,6 +26,7 @@ from PyQt5.Qt import (
     QHBoxLayout,
     QIcon,
     QLabel,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -425,6 +426,69 @@ class KOReaderAnnotationsAction(InterfaceAction):
             )
         return True
 
+    def library_location(self) -> tuple[str, str]:
+        """Return the name and path of the currently open Calibre library."""
+        db = getattr(self.gui, 'current_db', None)
+        candidates = []
+        if db is not None:
+            candidates.append(getattr(db, 'library_path', None))
+            new_api = getattr(db, 'new_api', None)
+            if new_api is not None:
+                candidates.append(getattr(new_api, 'library_path', None))
+                candidates.append(getattr(new_api, 'dbpath', None))
+
+        for candidate in candidates:
+            if not candidate:
+                continue
+            path = candidate.decode() if isinstance(candidate, bytes) else str(candidate)
+            path = os.path.normpath(path)
+            if os.path.basename(path).lower() == 'metadata.db':
+                path = os.path.dirname(path)
+            return os.path.basename(path) or path, path
+        return 'Unknown library', 'unknown location'
+
+    def device_label(self, device) -> str:
+        """Return a human-readable label for the connected device."""
+        name = None
+        try:
+            getter = getattr(device, 'get_device_name', None)
+            if callable(getter):
+                name = getter()
+        except Exception:
+            name = None
+        if not name:
+            name = (
+                getattr(device, 'current_friendly_name', None)
+                or getattr(device, 'device_name', None)
+                or device.__class__.__name__
+            )
+
+        cls = device.__class__.__name__
+        if cls == 'SMART_DEVICE_APP':
+            kind = 'wireless'
+        elif self.is_usb_device(device):
+            kind = 'USB'
+        else:
+            kind = 'device'
+        return f'{name} ({kind})'
+
+    def confirm_sync_target(self, action: str, device) -> bool:
+        """Ask the user to confirm the active library and connected device."""
+        library_name, library_path = self.library_location()
+        text = (
+            f'{action} writes only to the Calibre library currently open:\n\n'
+            f'  Library: {library_name}\n'
+            f'  Location: {library_path}\n\n'
+            f'  Connected device: {self.device_label(device)}\n\n'
+            'If either is wrong, click No, switch to the intended library in '
+            'Calibre or reconnect the intended device, then sync again.'
+        )
+        answer = QMessageBox.question(
+            self.gui, f'Confirm {action}', text,
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        return answer == QMessageBox.Yes
+
     def get_paths(self, device) -> list[tuple[str, str]]:
         """Return list of (uuid, sidecar_path) for all books on the device."""
         paths = []
@@ -594,9 +658,9 @@ class KOReaderAnnotationsAction(InterfaceAction):
     # -----------------------------------------------------------------------
 
     def _on_device_connected(self):
-        self.sync_to_calibre(silent=not DEBUG)
+        self.sync_to_calibre(silent=not DEBUG, confirm=False)
 
-    def sync_to_calibre(self, silent: bool = False):
+    def sync_to_calibre(self, silent: bool = False, confirm: bool = True):
         """Read all KOReader sidecars on the connected device and update Calibre.
 
         KOReader always wins: all data is taken from the device.
@@ -604,6 +668,8 @@ class KOReaderAnnotationsAction(InterfaceAction):
         debug_print = partial(module_debug_print, 'sync_to_calibre:')
         device = self.get_connected_device()
         if not self.check_device(device):
+            return
+        if confirm and not self.confirm_sync_target('Sync from KOReader', device):
             return
 
         sidecar_paths = self.get_paths(device)
@@ -763,6 +829,8 @@ class KOReaderAnnotationsAction(InterfaceAction):
         device = self.get_connected_device()
         if not self.check_device(device):
             return
+        if not silent and not self.confirm_sync_target('Push notes to KOReader', device):
+            return
 
         db = self.gui.current_db.new_api
         sidecar_paths = self.get_paths(device)
@@ -893,6 +961,8 @@ class KOReaderAnnotationsAction(InterfaceAction):
 
         device = self.get_connected_device()
         if not self.check_device(device):
+            return
+        if not silent and not self.confirm_sync_target('Push missing sidecars to KOReader', device):
             return
 
         db = self.gui.current_db.new_api

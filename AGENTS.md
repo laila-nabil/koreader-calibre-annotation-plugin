@@ -80,6 +80,7 @@ This creates `KOReaderAnnotations.zip` in the repository root using `INCLUDE_FIL
    - `annotation_sync.py` matches annotations by **stable identity** (`datetime`, `text`, `chapter`, `page`, `type`, `pen`), not by table key. JSON round trips turn Lua's integer keys into strings, and saving edits must not renumber them. Preserve original keys and container shape (list vs numbered dict) when writing back.
    - Note that KOReader Lua annotation tables can decode as either a Python `list` or a `dict` with integer keys (`1, 2, ...`). Helpers like `_normalise()` in `exporter.py` and `format_annotations_as_html()` in `__init__.py` handle both shapes—preserve this behavior.
    - Book discovery must enumerate **all Calibre card slots** via `sidecar_paths.iter_device_books()` (`None`, `carda`, `cardb`); plain `device.books()` returns main memory only and silently misses SD-card annotations.
+   - Sync writes to `self.gui.current_db` (the currently open Calibre library), never to a hard-coded default. Manual syncs call `confirm_sync_target()` first; auto-sync passes `confirm=False`.
 
 4. **Supported Devices**:
    - Configured via `SUPPORTED_DEVICES` in `config.py` (includes `KOBO`, `KOBOTOUCH`, `KOBOTOUCHEXTENDED`, `KINDLE2`, `FOLDER_DEVICE`, `SMART_DEVICE_APP`, etc.). `MTP_DEVICE` is not supported.
