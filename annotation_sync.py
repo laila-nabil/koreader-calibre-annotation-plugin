@@ -28,7 +28,7 @@ def note_text(annotation):
     note = annotation.get('note')
     if note is None:
         note = annotation.get('notes')
-    return _norm(note)
+    return '' if note is None else str(note)
 
 
 def set_note(annotation, note):
@@ -60,6 +60,24 @@ def annotation_identity(annotation):
         _norm(annotation.get('type') or 'highlight'),
         _norm(annotation.get('pen') or annotation.get('color')),
     )
+
+
+def annotation_items(annotations):
+    """Return annotations as a list in **numeric key** order.
+
+    ``sorted(dict.keys())`` on JSON string keys gives ``1, 10, 2``, so use
+    this wherever annotation order matters. Lists keep their existing order.
+    """
+    if isinstance(annotations, Mapping):
+        def sort_key(key):
+            try:
+                return (0, int(key), '')
+            except (TypeError, ValueError):
+                return (1, 0, str(key))
+        return [annotations[key] for key in sorted(annotations, key=sort_key)]
+    if isinstance(annotations, Sequence) and not isinstance(annotations, (str, bytes)):
+        return list(annotations)
+    return []
 
 
 def as_keyed_dict(annotations):

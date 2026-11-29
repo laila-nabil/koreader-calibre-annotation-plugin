@@ -15,6 +15,7 @@ INCLUDE_FILES = [
     'annotations_dialog.py',
     'config.py',
     'exporter.py',
+    'sidecar_paths.py',
     'slpp.py',
     'about.txt',
     'plugin-import-name-koreader_annotations.txt',

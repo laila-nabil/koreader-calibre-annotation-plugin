@@ -31,6 +31,7 @@ from PyQt5.Qt import (
 
 from calibre.gui2 import error_dialog, info_dialog
 
+from calibre_plugins.koreader_annotations.annotation_sync import annotation_items
 from calibre_plugins.koreader_annotations.exporter import export_annotations
 from calibre_plugins.koreader_annotations.config import CONFIG
 
@@ -78,6 +79,9 @@ class AnnotationsDialog(QDialog):
 
         # Normalise to a plain list
         self.annotations = _normalise(annotations)
+        # Map annotation identity → original index. list.index() would map
+        # two identical annotations to the same row, editing the wrong one.
+        self._ann_index_by_id = {id(ann): i for i, ann in enumerate(self.annotations)}
         # Track which items the user has edited (index → new note text)
         self.pending_edits: dict[int, str] = {}
         # Convenience: were there any edits at all?
@@ -223,7 +227,7 @@ class AnnotationsDialog(QDialog):
         self.table.setRowCount(0)
         self.table.setRowCount(len(items))
         for row, ann in enumerate(items):
-            orig_idx = self.annotations.index(ann) if ann in self.annotations else row
+            orig_idx = self._ann_index_by_id.get(id(ann), row)
             num_item = QTableWidgetItem(str(row + 1))
             num_item.setData(Qt.ItemDataRole.UserRole, orig_idx)   # store original index for edit tracking
             num_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -291,7 +295,7 @@ class AnnotationsDialog(QDialog):
     def _save_note_edit(self):
         if self._current_ann_index is None:
             return
-        new_note = self.note_edit.toPlainText().strip()
+        new_note = self.note_edit.toPlainText()
         self.pending_edits[self._current_ann_index] = new_note
         # Refresh table cell
         for row in range(self.table.rowCount()):
@@ -412,12 +416,9 @@ class AnnotationsDialog(QDialog):
 # ---------------------------------------------------------------------------
 
 def _normalise(annotations) -> list:
-    if isinstance(annotations, list):
-        return sorted(annotations, key=lambda a: a.get('datetime', ''))
-    if isinstance(annotations, dict):
-        items = [annotations[k] for k in sorted(annotations.keys())]
-        return sorted(items, key=lambda a: a.get('datetime', ''))
-    return []
+    # annotation_items handles both lists and numbered dicts, including JSON
+    # string keys like '10' that lexicographic sorting would misorder.
+    return sorted(annotation_items(annotations), key=lambda a: a.get('datetime', ''))
 
 
 def _esc(s: str) -> str:

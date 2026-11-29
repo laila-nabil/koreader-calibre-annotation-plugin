@@ -16,6 +16,8 @@ from calibre.customize import InterfaceActionBase
 from calibre.devices.usbms.driver import debug_print as root_debug_print
 from calibre.utils.config import JSONConfig
 
+from calibre_plugins.koreader_annotations.annotation_sync import annotation_items
+
 __license__ = 'GNU GPLv3'
 __copyright__ = '2024, KOReader Annotations Plugin contributors'
 __docformat__ = 'restructuredtext en'
@@ -75,13 +77,9 @@ def format_annotations_as_html(annotations):
     :param annotations: dict (numbered keys) or list of annotation dicts
     :return: HTML string
     """
-    if isinstance(annotations, list):
-        items = annotations
-    elif isinstance(annotations, dict):
-        # Numbered dict from slpp {1: {...}, 2: {...}}
-        items = [annotations[k] for k in sorted(annotations.keys())]
-    else:
+    if not isinstance(annotations, (list, dict)):
         return ''
+    items = annotation_items(annotations)
 
     # Group by chapter
     chapters: dict[str, list] = {}
@@ -137,12 +135,9 @@ def format_annotations_as_markdown(annotations):
     :param annotations: dict or list of annotation dicts
     :return: Markdown string
     """
-    if isinstance(annotations, list):
-        items = annotations
-    elif isinstance(annotations, dict):
-        items = [annotations[k] for k in sorted(annotations.keys())]
-    else:
+    if not isinstance(annotations, (list, dict)):
         return ''
+    items = annotation_items(annotations)
 
     chapters: dict[str, list] = {}
     for ann in items:

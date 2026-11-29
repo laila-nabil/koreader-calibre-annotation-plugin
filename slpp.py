@@ -33,6 +33,29 @@ ERRORS = {
     'mfnumber_sci': 'Malformed number (bad scientific format).',
 }
 
+# Lua short-string escapes understood by KOReader sidecars.
+_LUA_SIMPLE_ESCAPES = {
+    'a': '\a', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v',
+    '\\': '\\', '"': '"', "'": "'",
+}
+_LUA_ENCODINGS = {
+    '\\': '\\\\', '"': '\\"', '\a': '\\a', '\b': '\\b', '\f': '\\f',
+    '\n': '\\n', '\r': '\\r', '\t': '\\t', '\v': '\\v',
+}
+
+
+def _escape_lua_string(value):
+    """Escape a Python string for a real Lua short string literal."""
+    out = []
+    for char in value:
+        if char in _LUA_ENCODINGS:
+            out.append(_LUA_ENCODINGS[char])
+        elif ord(char) < 32 or ord(char) == 127:
+            out.append('\\%03d' % ord(char))
+        else:
+            out.append(char)
+    return ''.join(out)
+
 
 def sequential(lst):
     length = len(lst)
@@ -86,7 +109,7 @@ class SLPP:
         elif obj is None:
             s += 'nil'
         elif isinstance(obj, str):
-            s += '"%s"' % obj.replace('"', '\\"')
+            s += '"%s"' % _escape_lua_string(obj)
         elif isinstance(obj, bytes):
             s += '"{}"'.format(''.join(r'\x{:02x}'.format(c) for c in obj))
         elif isinstance(obj, Number):
@@ -169,6 +192,35 @@ class SLPP:
             return self.number()
         return self.word()
 
+    def _decode_escape(self):
+        """Decode a Lua escape sequence whose first char is ``self.ch``.
+
+        :return: ``(decoded_text, chars_to_consume)`` or ``(None, 0)`` when
+                 the escape is unknown (kept verbatim by ``string()``).
+        """
+        ch = self.ch
+        if ch in _LUA_SIMPLE_ESCAPES:
+            return _LUA_SIMPLE_ESCAPES[ch], 0
+        if ch == 'x':
+            raw = self.text[self.at:self.at + 2]
+            if len(raw) == 2 and all(c in '0123456789abcdefABCDEF' for c in raw):
+                return chr(int(raw, 16)), 2
+        elif ch == 'u' and self.next_is('{'):
+            end = self.text.find('}', self.at + 1)
+            if end != -1:
+                raw = self.text[self.at + 1:end]
+                if raw and all(c in '0123456789abcdefABCDEF' for c in raw):
+                    return chr(int(raw, 16)), end - self.at + 1
+        elif ch.isdigit():
+            raw = ''
+            while (len(raw) < 3 and self.at + len(raw) < self.len
+                   and self.text[self.at + len(raw)].isdigit()):
+                raw += self.text[self.at + len(raw)]
+            if raw:
+                # ``ch`` is the first digit; ``raw`` holds the remaining ones.
+                return chr(int(ch + raw)), len(raw)
+        return None, 0
+
     def string(self, end=None):
         s = ''
         start = self.ch
@@ -185,6 +237,14 @@ class SLPP:
                         return s
                 if self.ch == '\\' and start == end:
                     self.next_chr()
+                    if self.ch is None:
+                        break
+                    decoded, extra = self._decode_escape()
+                    if decoded is not None:
+                        for _ in range(extra):
+                            self.next_chr()
+                        s += decoded
+                        continue
                     if self.ch != end:
                         s += '\\'
                 s += self.ch

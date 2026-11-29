@@ -9,6 +9,11 @@ import json
 import os
 from datetime import datetime
 
+try:
+    from calibre_plugins.koreader_annotations.annotation_sync import annotation_items
+except ImportError:  # standalone (tests, scripts)
+    from annotation_sync import annotation_items
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -200,12 +205,7 @@ def _to_html(book_title: str, items: list) -> str:
 
 def _normalise(annotations) -> list:
     """Convert numbered-dict or list to a plain list, sorted by datetime."""
-    if isinstance(annotations, list):
-        items = annotations
-    elif isinstance(annotations, dict):
-        items = [annotations[k] for k in sorted(annotations.keys())]
-    else:
-        items = []
+    items = annotation_items(annotations)
     # Sort by datetime string (lexicographic works for ISO-ish "YYYY-MM-DD HH:MM:SS")
     return sorted(items, key=lambda a: a.get('datetime', ''))
 

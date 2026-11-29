@@ -15,12 +15,14 @@ from slpp import slpp as lua
 from exporter import export_annotations, _normalise, _to_json, _to_markdown, _to_html
 from annotation_sync import (
     annotation_identity,
+    annotation_items,
     apply_calibre_note_edits,
     as_keyed_dict,
     merge_note_edits,
     note_text,
     set_note,
 )
+from sidecar_paths import is_system_sidecar, normalise_device_path, sidecar_candidates
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +139,33 @@ class TestLuaParser(unittest.TestCase):
         result = lua.decode('{ ["a"] = true, ["b"] = false }')
         self.assertTrue(result['a'])
         self.assertFalse(result['b'])
+
+    def test_decode_standard_lua_escapes(self):
+        result = lua.decode(
+            r'{ ["x"] = "line1\nline2\ttab \"quoted\" back\\slash" }'
+        )
+        self.assertEqual(result['x'], 'line1\nline2\ttab "quoted" back\\slash')
+
+    def test_decode_hex_decimal_and_unicode_escapes(self):
+        result = lua.decode(r'{ ["x"] = "\x41\065\u{1F600}" }')
+        self.assertEqual(result['x'], 'AA\U0001f600')
+
+    def test_decode_unknown_escape_is_preserved(self):
+        result = lua.decode(r'{ ["x"] = "C:\Users\Foo" }')
+        self.assertEqual(result['x'], 'C:\\Users\\Foo')
+
+    def test_encode_escapes_for_real_lua(self):
+        encoded = lua.encode({'x': 'a\nb\tc\\d"e\x00'})
+        self.assertIn('\\n', encoded)
+        self.assertIn('\\t', encoded)
+        self.assertIn('\\\\', encoded)
+        self.assertIn('\\"', encoded)
+        self.assertIn('\\000', encoded)
+        self.assertNotIn('a\nb', encoded)
+
+    def test_encode_decode_roundtrip_with_escapes(self):
+        original = 'line1\nline2\ttab\\slash"quote"\x00\x1f'
+        self.assertEqual(lua.decode(lua.encode({'x': original}))['x'], original)
 
 
 # ---------------------------------------------------------------------------
@@ -270,6 +299,51 @@ class TestExporter(unittest.TestCase):
         data = json.loads(content)
         self.assertEqual(data['annotation_count'], 0)
         self.assertEqual(data['annotations'], [])
+
+
+# ---------------------------------------------------------------------------
+# Sidecar path discovery
+# ---------------------------------------------------------------------------
+
+class TestSidecarPaths(unittest.TestCase):
+
+    def test_doc_mode_candidate_is_first(self):
+        candidates = sidecar_candidates('Books/My Book.epub')
+        self.assertEqual(
+            candidates[0], 'Books/My Book.sdr/metadata.epub.lua'
+        )
+        self.assertTrue(all(c.endswith('/metadata.epub.lua') for c in candidates))
+
+    def test_backslashes_and_leading_slash(self):
+        candidates = sidecar_candidates('Books\\Sub\\book.pdf')
+        self.assertEqual(
+            candidates[0], 'Books/Sub/book.sdr/metadata.pdf.lua'
+        )
+        self.assertEqual(normalise_device_path('/mnt/onboard/a.epub'), '/mnt/onboard/a.epub')
+        self.assertEqual(
+            sidecar_candidates('/mnt/onboard/Books/book.epub')[0],
+            '/mnt/onboard/Books/book.sdr/metadata.epub.lua',
+        )
+
+    def test_dir_mode_candidates(self):
+        candidates = sidecar_candidates('/mnt/onboard/Books/book.epub')
+        self.assertIn(
+            '/mnt/onboard/.adds/koreader/docsettings/mnt/onboard/Books/book.sdr/metadata.epub.lua',
+            candidates,
+        )
+        self.assertIn(
+            '/mnt/onboard/.adds/koreader/docsettings/Books/book.sdr/metadata.epub.lua',
+            candidates,
+        )
+
+    def test_system_sidecars_are_ignored(self):
+        self.assertTrue(is_system_sidecar('kfmon.sdr/metadata.lua'))
+        self.assertTrue(is_system_sidecar('koreader/docsettings/koreader.sdr/metadata.lua'))
+        self.assertFalse(is_system_sidecar('Books/book.sdr/metadata.epub.lua'))
+
+    def test_path_without_extension_has_no_candidates(self):
+        self.assertEqual(sidecar_candidates('Books/.hidden'), [])
+        self.assertEqual(sidecar_candidates('Books/no_extension'), [])
 
 
 # ---------------------------------------------------------------------------
@@ -430,6 +504,27 @@ class TestTwoWaySyncHelpers(unittest.TestCase):
         self.assertEqual(note_text(edited), 'different note')
         self.assertEqual(set_note(ann, 'x')['note'], 'x')
         self.assertEqual(ann['note'], 'old note 1')
+
+    def test_annotation_items_orders_string_keys_numerically(self):
+        anns = {str(i): {'text': f'A{i}'} for i in range(1, 13)}
+        items = annotation_items(anns)
+        self.assertEqual(
+            [a['text'] for a in items],
+            [f'A{i}' for i in range(1, 13)],
+        )
+        self.assertEqual([a['text'] for a in annotation_items(list(anns.values()))],
+                         [f'A{i}' for i in range(1, 13)])
+
+    def test_note_text_preserves_whitespace(self):
+        self.assertEqual(note_text({'note': '  spaced  '}), '  spaced  ')
+        self.assertEqual(note_text({'notes': '  spaced  '}), '  spaced  ')
+
+    def test_apply_edits_preserves_whitespace(self):
+        sidecar = self._device_sidecar()
+        edited = _normalise(sidecar['annotations'])
+        edited[0] = dict(edited[0], note='  keep spacing  ')
+        updated = apply_calibre_note_edits(sidecar, edited)
+        self.assertEqual(updated['annotations'][1]['note'], '  keep spacing  ')
 
 
 # ---------------------------------------------------------------------------

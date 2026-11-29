@@ -22,12 +22,15 @@ Guide for AI coding agents working on this repository.
 | `config.py` | `SUPPORTED_DEVICES`, `CUSTOM_COLUMN_DEFAULTS`, `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt dialog for viewing, searching, filtering (`highlight`, `note`, `bookmark`), inline-editing notes, and exporting per-book annotations. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML. **No Calibre/Qt dependencies.** |
-| `slpp.py` | Pure-Python Lua ↔ Python parser/serializer (`slpp`). **No Calibre/Qt dependencies.** |
+| `sidecar_paths.py` | Pure-Python helper that builds candidate device-relative sidecar paths for KOReader's `doc` and `dir` metadata layouts. **No Calibre/Qt dependencies.** |
+| `slpp.py` | Pure-Python Lua ↔ Python parser/serializer (`slpp`), including Lua short-string escape decoding/encoding. **No Calibre/Qt dependencies.** |
 | `package.py` | Packaging script (`build_plugin_zip`) that bundles the plugin files and `images/` into `KOReaderAnnotations.zip`. |
 | `about.txt` | Plugin description bundled inside the zip. |
 | `plugin-import-name-koreader_annotations.txt` | **Required empty marker file** (0 bytes) that registers the `calibre_plugins.koreader_annotations` namespace in Calibre. Do not delete. |
 | `images/icon.png` | Plugin toolbar icon. |
-| `tests/test_plugin.py` | Unit tests for `slpp.py`, `exporter.py`, and `annotation_sync.py` (runnable without Calibre installed). |
+| `tests/test_plugin.py` | Unit tests for `slpp.py`, `exporter.py`, `annotation_sync.py`, and `sidecar_paths.py` (runnable without Calibre installed). |
+| `LICENSE` | GNU GPL v3 license text referenced by `README.md`. |
+| `.gitignore` | Keeps generated ZIP, bytecode caches, and `.idea/` out of Git. |
 
 ---
 
@@ -66,9 +69,9 @@ This creates `KOReaderAnnotations.zip` in the repository root using `INCLUDE_FIL
    - Inside Calibre plugin modules (`__init__.py`, `action.py`, `config.py`, `annotations_dialog.py`), intra-plugin imports use `calibre_plugins.koreader_annotations.<module>`.
    - Qt imports currently use `PyQt5.Qt` / `PyQt5.QtGui`.
 
-2. **Keep `slpp.py`, `exporter.py`, and `annotation_sync.py` Standalone**:
+2. **Keep `slpp.py`, `exporter.py`, `annotation_sync.py`, and `sidecar_paths.py` Standalone**:
    - `tests/test_plugin.py` imports these modules directly without Calibre or PyQt5 installed.
-   - Do **not** introduce `calibre.*` or `PyQt5.*` imports into them.
+   - Do **not** introduce `calibre.*` or `PyQt5.*` imports into them. `exporter.py` uses a `try/except ImportError` so the same file works inside Calibre and standalone.
 
 3. **Two-Way Sync & Conflict Resolution**:
    - **KOReader always wins on conflict.**

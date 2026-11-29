@@ -1,0 +1,9 @@
+# Generated plugin archive (build with: python package.py)
+KOReaderAnnotations.zip
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+
+# JetBrains IDE settings
+.idea/

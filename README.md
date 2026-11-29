@@ -37,10 +37,11 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 | `config.py` | `CUSTOM_COLUMN_DEFAULTS` (column schemas & sidecar field transforms), `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt viewer/editor with search, type filter, pen-colour rows, inline note editor, and per-book export. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML backups. |
-| `slpp.py` | Pure-Python Lua table parser and serializer (`slpp`) used to decode and re-encode KOReader `.lua` sidecar files. |
+| `sidecar_paths.py` | Pure-Python helper that builds candidate sidecar paths for KOReader's `doc` (next to book) and `dir` (central `docsettings`) layouts. |
+| `slpp.py` | Pure-Python Lua table parser and serializer (`slpp`) with Lua short-string escape support, used to decode and re-encode KOReader `.lua` sidecar files. |
 | `package.py` | Build script that packages the plugin files and `images/icon.png` into `KOReaderAnnotations.zip`. |
 | `plugin-import-name-koreader_annotations.txt` | Calibre marker file registering the `calibre_plugins.koreader_annotations` namespace. |
-| `tests/test_plugin.py` | Unit tests for `slpp.py`, annotation normalization, two-way sync matching, and JSON/Markdown/HTML exports (runnable without Calibre). |
+| `tests/test_plugin.py` | Unit tests for `slpp.py`, annotation normalization, sidecar path discovery, two-way sync matching, and JSON/Markdown/HTML exports (runnable without Calibre). |
 
 ---
 
@@ -124,7 +125,7 @@ You can also export from inside the annotation viewer dialog.
 
 ## KOReader sidecar format
 
-KOReader stores all reading data in sidecar files next to each book:
+KOReader stores all reading data in sidecar files. In the default `doc` layout they sit next to each book:
 
 ```
 /mnt/onboard/Books/
@@ -132,6 +133,8 @@ KOReader stores all reading data in sidecar files next to each book:
 └── MyBook.sdr/
     └── metadata.epub.lua    ← Lua table: progress + all annotations
 ```
+
+If KOReader's **Document metadata folder** setting is `dir`, sidecars live under a central `docsettings` tree instead (e.g. `.adds/koreader/docsettings/mnt/onboard/Books/MyBook.sdr/metadata.epub.lua` on Kobo). The plugin checks both layouts. The `hash` layout is not supported.
 
 Each annotation in the `annotations` table looks like:
 
@@ -185,6 +188,7 @@ koreader_annotations/
 ├── config.py                 # Settings dialog + column defaults
 ├── annotations_dialog.py     # Annotation viewer/editor dialog
 ├── exporter.py               # JSON / Markdown / HTML export
+├── sidecar_paths.py          # doc/dir sidecar path discovery
 ├── slpp.py                   # Lua↔Python serializer (MIT, SirAnthony)
 ├── images/
 │   └── icon.png

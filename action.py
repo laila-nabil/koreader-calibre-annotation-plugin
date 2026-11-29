@@ -57,6 +57,10 @@ from calibre_plugins.koreader_annotations.config import (
     SUPPORTED_DEVICES,
     UNSUPPORTED_DEVICES,
 )
+from calibre_plugins.koreader_annotations.sidecar_paths import (
+    is_system_sidecar,
+    sidecar_candidates,
+)
 from calibre_plugins.koreader_annotations.slpp import slpp as lua
 
 __license__ = 'GNU GPLv3'
@@ -88,9 +92,8 @@ class OperationStatus(Enum):
 # ---------------------------------------------------------------------------
 
 def is_system_path(path: str) -> bool:
-    """Return True for KOReader internal .sdr paths that should be ignored."""
-    to_ignore = ['kfmon.sdr', 'koreader.sdr']
-    return any(s in path for s in to_ignore)
+    """Backwards-compatible alias for :func:`sidecar_paths.is_system_sidecar`."""
+    return is_system_sidecar(path)
 
 
 def append_results(results, title, status_msg, book_uuid, sidecar_path):
@@ -425,10 +428,24 @@ class KOReaderAnnotationsAction(InterfaceAction):
         """Return list of (uuid, sidecar_path) for all books on the device."""
         paths = []
         for book in device.books():
-            # Skip hidden folders
-            if any(part.startswith('.') for part in book.path.replace('\\\\', '/').split('/')):
+            book_path = str(book.path or '')
+            # Skip hidden folders and KOReader's own internal sidecars.
+            if any(part.startswith('.') for part in book_path.replace('\\', '/').split('/')):
                 continue
-            sidecar_path = re.sub(r'\.([^./\\]+)$', r'.sdr/metadata.\1.lua', book.path)
+            if is_system_sidecar(book_path):
+                continue
+
+            candidates = sidecar_candidates(book_path)
+            if not candidates:
+                continue
+            # KOReader may store sidecars next to the book (doc) or under a
+            # central docsettings directory (dir). Use the first location
+            # that actually exists; otherwise keep the default doc path so
+            # missing-sidecar restore still writes somewhere sensible.
+            sidecar_path = next(
+                (path for path in candidates if self.device_path_exists(device, path)),
+                candidates[0],
+            )
             paths.append((book.uuid, sidecar_path))
         return paths
 
@@ -548,7 +565,9 @@ class KOReaderAnnotationsAction(InterfaceAction):
             mod_key = CONFIG['column_date_sidecar_modified']
             cur_mod = metadata.get(mod_key)
             new_mod = keys_values.get(mod_key)
-            if cur_mod and new_mod and cur_mod.timestamp() >= new_mod.timestamp():
+            if (cur_mod and new_mod and hasattr(cur_mod, 'timestamp')
+                    and hasattr(new_mod, 'timestamp')
+                    and cur_mod.timestamp() >= new_mod.timestamp()):
                 return OperationStatus.SKIP, {'result': 'skipped – Calibre data is newer'}
 
         update_log = {}
@@ -605,7 +624,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
 
                 for idx, (uuid, sidecar_path) in enumerate(self.paths):
                     if uuid is None:
-                        append_results(results, None, 'skipped – no UUID', uuid, sidecar_path)
+                        append_results(
+                            results, None,
+                            'skipped – no Calibre UUID (book may not have been sent via Calibre)',
+                            uuid, sidecar_path,
+                        )
                         num_skip += 1
                         continue
 
