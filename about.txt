@@ -1,4 +1,16 @@
-<h2>About KOReader Sync</h2>
-<p>A calibre plugin to synchronize metadata from KOReader to calibre.</p>
-<p>The source code of this plugin can be found <a href="https://github.com/harmtemolder/koreader-calibre-plugin">on GitHub</a>.</p>
-<p>If you encounter any issues with the plugin, please submit them <a href="https://github.com/harmtemolder/koreader-calibre-plugin/issues">here</a>.</p>
+KOReader Annotations Plugin for Calibre
+Version 1.0.0
+
+Two-way synchronization of KOReader highlights, notes, and bookmarks with Calibre.
+
+Features:
+- Sync KOReader annotations to Calibre (highlights, notes, bookmarks)
+- Push edited notes from Calibre back to your KOReader device
+- Rich annotation viewer dialog with search, filter, and inline editing
+- Export annotations to JSON, Markdown, or HTML
+- Supports both USB and KOReader wireless connection
+- KOReader always wins on conflict (device is source of truth)
+- Auto-sync on device connection (optional)
+
+Forked from kyxap/koreader-calibre-plugin (GPL-3.0).
+Original author: harmtemolder & others.

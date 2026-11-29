@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 
-"""KOReader Sync Plugin for Calibre."""
+"""KOReader Annotations Plugin for Calibre.
 
+Two-way sync of KOReader highlights, notes, and bookmarks with Calibre.
+Forked from kyxap/koreader-calibre-plugin (GPL-3.0).
+"""
+
+import json
 import os
 from functools import partial
 
@@ -12,42 +17,46 @@ from calibre.devices.usbms.driver import debug_print as root_debug_print
 from calibre.utils.config import JSONConfig
 
 __license__ = 'GNU GPLv3'
-__copyright__ = '2021, harmtemolder <mail at harmtemolder.com>'
-__modified_by__ = 'kyxap kyxappp@gmail.com'
-__modification_date__ = '2024'
+__copyright__ = '2024, KOReader Annotations Plugin contributors'
 __docformat__ = 'restructuredtext en'
 
 DEBUG = _DEBUG
-DRY_RUN = False  # Used during debugging to skip the actual updating of metadata
-PYDEVD = False  # Used during debugging to connect to PyCharm's remote debugging
+DRY_RUN = False   # Set True during debugging to skip actual metadata writes
+PYDEVD = False    # Set True to connect to PyCharm remote debugger
 
 if numeric_version >= (5, 5, 0):
     module_debug_print = partial(
         root_debug_print,
-        ' koreader:__init__:',
+        ' koreader_annotations:__init__:',
         sep=''
     )
 else:
-    module_debug_print = partial(root_debug_print, 'koreader:__init__:')
+    module_debug_print = partial(root_debug_print, 'koreader_annotations:__init__:')
 
 
-class KoreaderSync(InterfaceActionBase):
-    name = 'KOReader Sync'
-    description = 'Get metadata from a connected KOReader device'
-    author = 'harmtemolder & others, currently maintaining by: kyxap'
-    version = (0, 8, 2)
-    version_string = "0.8.2"
-    minimum_calibre_version = (5, 0, 1)  # Because Python 3
-    config = JSONConfig(os.path.join('plugins', 'KOReader Sync.json'))
-    actual_plugin = 'calibre_plugins.koreader.action:KoreaderAction'
+class KOReaderAnnotations(InterfaceActionBase):
+    """Calibre plugin: two-way KOReader annotation sync."""
+
+    name = 'KOReader Annotations'
+    description = (
+        'Two-way sync of KOReader highlights, notes, and bookmarks with Calibre. '
+        'View, edit, and export your annotations from within Calibre.'
+    )
+    author = 'KOReader Annotations Plugin contributors'
+    version = (1, 0, 0)
+    version_string = '1.0.0'
+    minimum_calibre_version = (5, 0, 1)   # Python 3
+    config = JSONConfig(os.path.join('plugins', 'KOReader Annotations.json'))
+    actual_plugin = 'calibre_plugins.koreader_annotations.action:KOReaderAnnotationsAction'
 
     def is_customizable(self):
         return True
 
     def config_widget(self):
         if self.actual_plugin_:
-            from calibre_plugins.koreader.config import \
-                ConfigWidget  # pylint: disable=import-error, disable=import-outside-toplevel
+            from calibre_plugins.koreader_annotations.config import (  # noqa: PLC0415
+                ConfigWidget,
+            )
             return ConfigWidget(self.actual_plugin_)
         return None
 
@@ -55,78 +64,128 @@ class KoreaderSync(InterfaceActionBase):
         config_widget.save_settings()
 
 
-def clean_bookmarks(bookmarks):
-    """Transforms KOReader's bookmark metadata into text that can be stored
-    in calibre. I assume that all bookmarks have a `note` attribute, which I
-    use as the main text of the bookmark. All other attributes are stored in a
-    HTML comment.
+# ---------------------------------------------------------------------------
+# Annotation formatting helpers (used by config.py transform)
+# ---------------------------------------------------------------------------
 
-    :param bookmarks: dict with numbered keys and annotations dict values
-    :return: HTML-formatted str of the all bookmarks and highlights
+def format_annotations_as_html(annotations):
+    """Convert a KOReader annotations dict/list into an HTML string for
+    storage in a Calibre 'Long text / HTML' column.
+
+    :param annotations: dict (numbered keys) or list of annotation dicts
+    :return: HTML string
     """
-    debug_print = partial(root_debug_print, 'clean_bookmarks:')
+    if isinstance(annotations, list):
+        items = annotations
+    elif isinstance(annotations, dict):
+        # Numbered dict from slpp {1: {...}, 2: {...}}
+        items = [annotations[k] for k in sorted(annotations.keys())]
+    else:
+        return ''
 
-    # Dictionary to store highlights grouped by chapter
-    highlights_by_chapter = {}
+    # Group by chapter
+    chapters: dict[str, list] = {}
+    for ann in items:
+        chapter = ann.get('chapter') or ann.get('title') or 'Unknown Chapter'
+        if chapter not in chapters:
+            chapters[chapter] = []
+        chapters[chapter].append(ann)
 
-    for annotation in bookmarks.values():
-        if 'note' not in annotation:
-            debug_print('annotation does not have `note`', annotation)
-        else:
-            debug_print('annotation has `note`', annotation)
+    html = (
+        '<!DOCTYPE html>\n<html>\n<head>\n'
+        '<meta charset="utf-8">\n'
+        '<title>KOReader Annotations</title>\n'
+        '</head>\n<body>\n'
+    )
 
-        # Extracting all attributes to save as hidden text
-        hidden_attributes = ''
-        if len(bookmarks) > 0:
-            hidden_attributes += ' <!-- '
-            for attr, val in annotation.items():
-                hidden_attributes += f'{attr}: {val}, '
-            hidden_attributes = hidden_attributes[:-2] + ' -->'
-        hidden_attributes += '\n'
+    highlight_num = 0
+    for chapter, entries in chapters.items():
+        safe_chapter = chapter.strip() or 'Unknown'
+        html += f'<div class="chapter">\n<h3><u>{_escape(safe_chapter)}</u></h3>\n<blockquote>\n'
+        for ann in entries:
+            highlight_num += 1
+            dt = _escape(ann.get('datetime', ''))
+            text = _escape(ann.get('text', ''))
+            note = _escape(ann.get('note') or ann.get('notes', ''))
+            ann_type = ann.get('type', 'highlight')
+            color = ann.get('pen') or ann.get('color', '')
+            page = ann.get('page', '')
 
-        # Extracting attributes that will be used in html
-        chapter = annotation.get("chapter", "Unknown Chapter")
-        reader_note = annotation.get("note", "no notes")
-        highlighted_text = annotation.get("text", "Unknown Highlighted Text")
-        datetime = annotation.get("datetime", "Unknown Datetime")
+            # Encode all raw fields as a hidden JSON comment for round-trip
+            hidden = json.dumps(ann, default=str, ensure_ascii=False)
 
-        # Create highlight dictionary
-        highlight = {
-            "chapter": chapter,
-            "reader_note": reader_note,
-            "highlighted_text": highlighted_text,
-            "datetime": datetime,
-            "hidden_attributes": hidden_attributes
-        }
+            html += (
+                f'<p>'
+                f'<strong>{highlight_num}. {ann_type.capitalize()}</strong>'
+                f'{" — " + _escape(str(color)) if color else ""}'
+                f'{" (p." + _escape(str(page)) + ")" if page else ""}'
+                f' — {dt}<br/>'
+                f'{text}'
+            )
+            if note:
+                html += f'<br/><br/><strong>Note:</strong> <em>{note}</em>'
+            html += f'<!-- KOReaderAnnotation:{hidden} -->\n</p>\n'
+        html += '</blockquote>\n</div>\n'
 
-        # Add highlight to the corresponding chapter
-        if chapter not in highlights_by_chapter:
-            highlights_by_chapter[chapter] = []
-        highlights_by_chapter[chapter].append(highlight)
+    html += '</body>\n</html>'
+    return html.strip()
 
-    # Generate HTML content for each chapter
-    html_content = ('<!DOCTYPE html>\n<html>\n<head>\n'
-                    '<title>Book Highlights and Notes</title>\n'
-                    '</head>\n<body>\n')
-    highlight_count = 0
-    for chapter, chapter_highlights in highlights_by_chapter.items():
-        if chapter.strip() == '':
-            chapter = 'Unknown'
-        html_content += f'<div>\n<h3>Chapter: <u>{chapter}</u></h3>\n'
-        html_content += '<blockquote>'
 
-        for highlight in chapter_highlights:
-            highlight_count += 1
-            html_content += (f'<p><strong>{highlight_count}. Highlight</strong'
-                             f'> - {highlight["datetime"]} '
-                             f'<br/>{highlight["highlighted_text"]}\n')
-            html_content += '<br><br>\n'
-            html_content += ('<strong>Note:</strong> <i>'
-                             f'{highlight["reader_note"]}</i></p>\n')
-            html_content += f'{highlight["hidden_attributes"]}\n'
+def format_annotations_as_markdown(annotations):
+    """Convert annotations to Markdown (for display/backup).
 
-        html_content += "</div>\n"
-        html_content += '</blockquote>'
+    :param annotations: dict or list of annotation dicts
+    :return: Markdown string
+    """
+    if isinstance(annotations, list):
+        items = annotations
+    elif isinstance(annotations, dict):
+        items = [annotations[k] for k in sorted(annotations.keys())]
+    else:
+        return ''
 
-    html_content += "</body>\n</html>"
-    return html_content.strip()
+    chapters: dict[str, list] = {}
+    for ann in items:
+        chapter = ann.get('chapter') or ann.get('title') or 'Unknown Chapter'
+        chapters.setdefault(chapter, []).append(ann)
+
+    lines = []
+    for chapter, entries in chapters.items():
+        lines.append(f'## {chapter.strip() or "Unknown"}')
+        lines.append('')
+        for ann in entries:
+            dt = ann.get('datetime', '')
+            text = ann.get('text', '').strip()
+            note = (ann.get('note') or ann.get('notes', '')).strip()
+            page = ann.get('page', '')
+            color = ann.get('pen') or ann.get('color', '')
+
+            meta_parts = []
+            if dt:
+                meta_parts.append(dt)
+            if page:
+                meta_parts.append(f'p.{page}')
+            if color:
+                meta_parts.append(color)
+            meta = ' · '.join(meta_parts)
+
+            if text:
+                lines.append(f'> {text}')
+            if meta:
+                lines.append(f'*{meta}*')
+            if note:
+                lines.append(f'**Note:** {note}')
+            lines.append('')
+
+    return '\n'.join(lines).strip()
+
+
+def _escape(s):
+    """HTML-escape a string."""
+    return (
+        str(s)
+        .replace('&', '&amp;')
+        .replace('<', '&lt;')
+        .replace('>', '&gt;')
+        .replace('"', '&quot;')
+    )
