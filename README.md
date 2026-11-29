@@ -8,6 +8,18 @@ Background and troubleshooting discussion: [Claude share](https://claude.ai/shar
 
 ---
 
+## Quick start
+
+1. **Set up columns once** — right-click the **KOReader Annotations** toolbar button → **Configure** → map the custom columns. Use **Raw sidecar** (`#ko_sidecar`) for two-way sync. See [First-time setup](#first-time-setup).
+2. **Open the right library** — the plugin writes only to the library currently open in Calibre. A confirmation dialog shows the library and device before every manual sync.
+3. **Connect KOReader** — USB, or KOReader → Plugins → Calibre → Enable for wireless. Unlock the device so Calibre can read it.
+4. **Pull annotations** — click the toolbar button (or choose **Sync from KOReader**). Review the result list; every skipped book has a reason.
+5. **Read, edit, export** — right-click → **View Annotations**. Select a book to read/edit notes, use **View in EPUB** for inline reading, or **Export** for JSON/Markdown/HTML.
+
+If something looks wrong, jump to the [FAQ and common errors](#faq-and-common-errors). The same page is available from the plugin menu via **FAQ / troubleshooting**.
+
+---
+
 ## How the project works
 
 ### Overview
@@ -137,11 +149,45 @@ If no highlights are inserted, the annotation text does not match the EPUB text 
 
 ---
 
-## Troubleshooting: missing books or annotations
+## FAQ and common errors
 
-After a sync, the results dialog lists every book with its status. That status is the fastest way to find the cause — look for `skipped – ...` and `failed – ...` entries.
+Start with the sync result list: every book is marked **updated**, **skipped**, or **failed**, and skipped/failed rows include a reason. Use the index below to jump to the fix.
 
-### A book is skipped with "no Calibre UUID"
+| Symptom | Most likely cause | Go to |
+|---------|------------------|-------|
+| "No device found" | Device not connected/unlocked, or wireless Calibre not enabled | [No device found](#no-device-found) |
+| "Device not supported" / "Device not yet tested" | Wrong driver or untested device class | [Device warnings](#device-warnings) |
+| "Raw sidecar column not configured" | Required column not mapped | [Configuration errors](#configuration-errors) |
+| "No annotation data" | Sync has not run yet for that book | [No annotation data](#no-annotation-data) |
+| "skipped – no Calibre UUID" | Book sent wirelessly by an older KOReader, or sideloaded | [No Calibre UUID](#no-calibre-uuid) |
+| "skipped – no sidecar yet" | Book never opened in KOReader | [No sidecar yet](#no-sidecar-yet) |
+| Some SD-card books missing | Older plugin build or card not mounted | [SD-card books](#sd-card-books) |
+| Sync wrote to the wrong library | Wrong library active when confirming | [Wrong library or device](#wrong-library-or-device) |
+| "failed – decode error" | Sidecar damaged or unsupported Lua syntax | [Decode errors](#decode-errors) |
+| EPUB opens with no highlights | Text differs from the annotated edition | [No EPUB highlights](#no-epub-highlights) |
+
+### No device found
+
+- **USB:** connect the e-reader, unlock it, and choose **USB mass storage / Transfer files** on the device if prompted. Wait until Calibre shows the device before syncing.
+- **Wireless:** on the e-reader open KOReader → **Plugins** → **Calibre** → **Enable**, then in Calibre choose **Connect / Share → Connect via Wi-Fi**. Keep KOReader running during sync.
+- If you have several devices connected, disconnect the wrong one and reconnect the intended device, then run sync again.
+
+### Device warnings
+
+- **Device not supported** means Calibre detected an MTP device. MTP hides the real filesystem, so KOReader sidecars cannot be read. Use USB mass storage or KOReader's wireless driver instead.
+- **Device not yet tested** is only a warning; the plugin will continue. If annotations are missing, check the [sidecar layout](#koreader-uses-the-hash-metadata-layout) and [UUID](#no-calibre-uuid) sections.
+
+### Configuration errors
+
+- **Raw sidecar column not configured** — right-click the toolbar button → **Configure**, create a Long text / Plain text column such as `#ko_sidecar`, and map it as **Raw sidecar**. Two-way sync and missing-sidecar restore require it.
+- **No sidecar column** has the same fix. The viewer and one-way pull still work, but pushes cannot.
+- **Two-way sync disabled** — enable **Two-way sync** in **Configure** before using **Push edits to KOReader**.
+
+### No annotation data
+
+The selected book has no KOReader sidecar data in Calibre yet. Connect the device and click the toolbar button to run **Sync from KOReader**, then reopen the viewer.
+
+### No Calibre UUID
 
 This is the most common cause when books are sent **wirelessly** from Calibre to KOReader. The plugin matches a device book to your Calibre library by its Calibre UUID; without it there is no reliable match, so the book is skipped.
 
@@ -152,18 +198,18 @@ This is the most common cause when books are sent **wirelessly** from Calibre to
 
 If most of your books arrive wirelessly, updating KOReader is the single most effective fix. The plugin itself cannot safely guess which Calibre book a UUID-less file belongs to.
 
-### The sync targets the wrong library or device
+### Wrong library or device
 
 The plugin always uses the **currently open** Calibre library and the **currently connected** device. The confirmation dialog shown before a manual sync displays both; if either is wrong, click **No**, switch libraries in Calibre or reconnect the intended device, then run the sync again. Auto-sync on connection does not ask, so check the active library before connecting a device when auto-sync is enabled.
 
-### A book on an SD card is not synced
+### SD-card books
 
 Main memory and both SD card slots (`carda` and `cardb`) are scanned. If SD-card books are still missing:
 
 - Rebuild and reinstall the plugin ZIP with `python package.py` — older builds called `device.books()` without card arguments and only saw main memory.
 - Make sure the SD card is mounted and Calibre shows the books in its Device view. Books that Calibre does not list cannot be discovered.
 
-### The sync says "no sidecar yet"
+### No sidecar yet
 
 KOReader creates `<book>.sdr/metadata.<ext>.lua` only after the book has been opened in KOReader at least once. Open each affected book in KOReader once, then sync again.
 
@@ -180,6 +226,14 @@ Only the `doc` (sidecar next to the book) and `dir` (central `koreader/docsettin
 - Check the viewer filters: **Type**, **Color**, and the search box must be set to **All** / empty to show every annotation.
 - Note pushes are skipped when the device annotation's `datetime` no longer matches the stored value. KOReader wins those conflicts: the device version is kept and the Calibre note edit is not pushed.
 - The viewer only displays `highlight`, `note`, and `bookmark` entries from the `annotations` (or `bookmarks`) table.
+
+### Decode errors
+
+A `failed – decode error` row means the sidecar was read but the Lua table could not be parsed. It is usually caused by a partially written file. Let KOReader close the book cleanly, then sync again. If it persists, copy the `.lua` file from the device and open an issue with the file attached — do not edit it by hand.
+
+### No EPUB highlights
+
+**View in EPUB** inserts an annotation only when its highlighted text is found in the EPUB. A different edition, translation, or formatting can prevent a match. The viewer dialog and JSON/Markdown/HTML exports still contain all annotations. To get inline highlights, sync from the exact EPUB file that KOReader annotated, or edit the annotation text in the viewer to match.
 
 ### Still stuck
 

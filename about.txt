@@ -13,6 +13,14 @@ Features:
 - Optional auto-sync when a device connects
 - Manual sync confirms the active Calibre library and connected device first
 
+How to use:
+1. Right-click the toolbar button -> Configure and map the custom columns.
+2. Open the intended Calibre library, then connect your e-reader by USB or
+   enable KOReader -> Plugins -> Calibre for wireless sync.
+3. Click the toolbar button and confirm the library/device dialog.
+4. Right-click -> View Annotations to read, edit and export, or use
+   "View in EPUB" to read highlights inside a separate EPUB copy.
+
 Before syncing:
 - Sync writes only to the library currently open in Calibre. Switch libraries first if needed.
 - Books must be in your Calibre library and carry a Calibre UUID on the device.
@@ -21,8 +29,8 @@ Before syncing:
 - KOReader's "Document metadata folder" setting must be "doc" or "dir".
   The "hash" layout is not supported.
 
-If books or annotations are missing, read the "Troubleshooting" section of
-the plugin README.
+If books or annotations are missing, use the menu item
+"FAQ / troubleshooting" or read the FAQ section of the plugin README.
 
 Repository: https://github.com/laila-nabil/koreader-calibre-annotation-plugin
 License: GNU GPL v3 (see LICENSE).

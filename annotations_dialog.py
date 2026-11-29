@@ -31,7 +31,7 @@ from PyQt5.Qt import (
     pyqtSignal,
 )
 
-from calibre.gui2 import error_dialog, info_dialog
+from calibre.gui2 import error_dialog, info_dialog, open_url
 
 from calibre_plugins.koreader_annotations.annotation_sync import annotation_items
 from calibre_plugins.koreader_annotations.exporter import export_annotations
@@ -207,6 +207,11 @@ class AnnotationsDialog(QDialog):
         self.copy_btn.clicked.connect(self._copy_all)
         btn_row.addWidget(self.copy_btn)
 
+        self.faq_btn = QPushButton('❓  FAQ')
+        self.faq_btn.setToolTip('Open common errors and fixes in the browser')
+        self.faq_btn.clicked.connect(self._show_faq)
+        btn_row.addWidget(self.faq_btn)
+
         btn_row.addStretch()
 
         self.export_format_combo = QComboBox()
@@ -353,6 +358,11 @@ class AnnotationsDialog(QDialog):
     # -----------------------------------------------------------------------
     # Export / clipboard
     # -----------------------------------------------------------------------
+
+    def _show_faq(self):
+        open_url(QUrl(
+            'https://github.com/laila-nabil/koreader-calibre-annotation-plugin#faq-and-common-errors'
+        ))
 
     def _view_in_epub(self):
         """Save an annotated EPUB copy and open it in the EPUB viewer."""

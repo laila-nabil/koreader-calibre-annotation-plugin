@@ -242,6 +242,18 @@ class KOReaderAnnotationsAction(InterfaceAction):
             description='About KOReader Annotations.',
             triggered=self.show_about,
         )
+        self.create_menu_action(
+            self.qaction.menu(), 'Quick start / README', 'Quick start / README',
+            icon='dialog_information.png',
+            description='Open the step-by-step setup guide.',
+            triggered=self.show_readme,
+        )
+        self.create_menu_action(
+            self.qaction.menu(), 'FAQ / troubleshooting', 'FAQ / troubleshooting',
+            icon='dialog_information.png',
+            description='Open common errors and their fixes.',
+            triggered=self.show_faq,
+        )
 
         # Auto-sync on device connection
         if CONFIG['checkbox_enable_automatic_sync']:
@@ -267,7 +279,14 @@ class KOReaderAnnotationsAction(InterfaceAction):
         return about.exec()
 
     def show_readme(self):
-        open_url(QUrl('https://github.com/laila-nabil/koreader-calibre-annotation-plugin#readme'))
+        open_url(QUrl(
+            'https://github.com/laila-nabil/koreader-calibre-annotation-plugin#quick-start'
+        ))
+
+    def show_faq(self):
+        open_url(QUrl(
+            'https://github.com/laila-nabil/koreader-calibre-annotation-plugin#faq-and-common-errors'
+        ))
 
     def show_annotations_dialog(self):
         """Open the annotation viewer for the currently selected book."""
@@ -276,7 +295,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
         db = self.gui.current_db.new_api
         rows = self.gui.library_view.selectionModel().selectedRows()
         if not rows:
-            error_dialog(self.gui, 'No book selected', 'Please select a book first.', show=True)
+            error_dialog(
+                self.gui, 'No book selected',
+                'Select one book in the Calibre library, then try again.',
+                show=True, show_copy_button=False,
+            )
             return
 
         # Use the first selected book
@@ -290,8 +313,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
             error_dialog(
                 self.gui,
                 'Raw sidecar column not configured',
-                'Please map the "Raw sidecar" column in the plugin settings first.',
-                show=True,
+                'Step 1: right-click the toolbar button → Configure.\n'
+                'Step 2: create a Long text / Plain text column such as #ko_sidecar.\n'
+                'Step 3: map it as "Raw sidecar" and click OK.\n\n'
+                'Need details? Menu → Quick start / README.',
+                show=True, show_copy_button=False,
             )
             return
 
@@ -300,8 +326,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
             error_dialog(
                 self.gui,
                 'No annotation data',
-                f'No KOReader sidecar data found for "{title}".\n'
-                'Sync from your device first.',
+                f'No KOReader sidecar data is stored for "{title}" yet.\n\n'
+                'Step 1: connect your e-reader and confirm the library/device dialog.\n'
+                'Step 2: click the toolbar button (Sync from KOReader).\n'
+                'Step 3: reopen this viewer.\n\n'
+                'If the sync says "no sidecar yet", open the book once in KOReader.',
                 show=True,
             )
             return
@@ -310,7 +339,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
             sidecar_dict = json.loads(raw_sidecar)
         except (json.JSONDecodeError, TypeError):
             error_dialog(
-                self.gui, 'Parse error', 'Could not parse stored sidecar JSON.', show=True
+                self.gui, 'Parse error',
+                'The stored sidecar JSON for this book could not be read.\n\n'
+                'Try syncing again. If it keeps happening, see Menu → FAQ / troubleshooting '
+                '(decode errors).',
+                show=True, show_copy_button=False,
             )
             return
 
@@ -331,14 +364,20 @@ class KOReaderAnnotationsAction(InterfaceAction):
         db = self.gui.current_db.new_api
         rows = self.gui.library_view.selectionModel().selectedRows()
         if not rows:
-            error_dialog(self.gui, 'No book selected', 'Please select one or more books.', show=True)
+            error_dialog(
+                self.gui, 'No book selected',
+                'Select one or more books in the Calibre library, then try again.',
+                show=True, show_copy_button=False,
+            )
             return
 
         sidecar_col = CONFIG.get('column_sidecar', '')
         if not sidecar_col:
             error_dialog(
                 self.gui, 'No sidecar column',
-                'Please map the "Raw sidecar" column in the plugin settings.', show=True
+                'Right-click the toolbar button → Configure → map a Long text / '
+                'Plain text column as "Raw sidecar". Then try exporting again.',
+                show=True, show_copy_button=False,
             )
             return
 
@@ -372,7 +411,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
                 continue
 
         if not books:
-            error_dialog(self.gui, 'Nothing to export', 'No annotation data found in selected books.', show=True)
+            error_dialog(
+                self.gui, 'Nothing to export',
+                'The selected books have no synced annotation data. Run Sync from KOReader first.',
+                show=True, show_copy_button=False,
+            )
             return
 
         try:
@@ -384,7 +427,12 @@ class KOReaderAnnotationsAction(InterfaceAction):
                 show=True, show_copy_button=False,
             )
         except Exception as exc:
-            error_dialog(self.gui, 'Export failed', str(exc), show=True)
+            error_dialog(
+                self.gui, 'Export failed',
+                f'{exc}\n\nCheck that the output folder is writable. For more help, '
+                'see Menu → FAQ / troubleshooting.',
+                show=True, show_copy_button=False,
+            )
 
     # -----------------------------------------------------------------------
     # Device utilities
@@ -402,7 +450,12 @@ class KOReaderAnnotationsAction(InterfaceAction):
         except Exception:
             error_dialog(
                 self.gui, 'No device found',
-                'No device is currently connected.', show=True, show_copy_button=False,
+                'No device is connected or visible to Calibre.\n\n'
+                'USB: connect and unlock the device, then choose "Transfer files".\n'
+                'Wireless: enable KOReader → Plugins → Calibre → Enable, then use '
+                'Calibre → Connect / Share → Connect via Wi-Fi.\n\n'
+                'More details: Menu → FAQ / troubleshooting.',
+                show=True, show_copy_button=False,
             )
             return None
 
@@ -413,15 +466,19 @@ class KOReaderAnnotationsAction(InterfaceAction):
         if cls in UNSUPPORTED_DEVICES:
             error_dialog(
                 self.gui, 'Device not supported',
-                f'Devices of type {cls} are not supported by this plugin.',
+                f'Calibre detected {cls}, which hides the filesystem from this plugin '
+                '(usually MTP).\n\n'
+                'Use USB mass storage / Transfer files, or KOReader\'s wireless Calibre '
+                'driver instead. See Menu → FAQ / troubleshooting.',
                 show=True, show_copy_button=False,
             )
             return False
         if cls not in SUPPORTED_DEVICES:
             warning_dialog(
                 self.gui, 'Device not yet tested',
-                f'Device type {cls} has not been tested with this plugin. '
-                f'Attempting sync anyway.',
+                f'Device type {cls} has not been tested with this plugin, so the sync '
+                'will continue but some sidecar paths may be missed.\n\n'
+                'If annotations are missing, check Menu → FAQ / troubleshooting.',
                 show=True, show_copy_button=False,
             )
         return True
@@ -788,7 +845,8 @@ class KOReaderAnnotationsAction(InterfaceAction):
                     f'Updated: {res["num_success"]}\n'
                     f'Skipped: {res["num_skip"]}\n'
                     f'Failed: {res["num_fail"]}\n'
-                    f'Time: {time.perf_counter() - start:.2f}s'
+                    f'Time: {time.perf_counter() - start:.2f}s\n\n'
+                    'Skipped or failed? See Menu → FAQ / troubleshooting.'
                 )
                 icon = 'info' if res['num_fail'] == 0 else ('warn' if res['num_success'] > 0 else 'error')
                 SyncResultDialog(self.gui, 'Sync from KOReader', msg, res['results'], icon)
@@ -813,8 +871,11 @@ class KOReaderAnnotationsAction(InterfaceAction):
         if not CONFIG['checkbox_enable_two_way_sync'] and not silent:
             warning_dialog(
                 self.gui, 'Two-way sync disabled',
-                'Enable "Two-way sync" in plugin settings first.',
-                show=True,
+                'Step 1: right-click the toolbar button → Configure.\n'
+                'Step 2: enable "Two-way sync".\n'
+                'Step 3: make sure a "Raw sidecar" column is mapped.\n\n'
+                'Then save your note edit and push again.',
+                show=True, show_copy_button=False,
             )
             return
 
@@ -822,7 +883,9 @@ class KOReaderAnnotationsAction(InterfaceAction):
         if not sidecar_col:
             error_dialog(
                 self.gui, 'No sidecar column',
-                'Please map the "Raw sidecar" column in plugin settings.', show=True
+                'Push needs a "Raw sidecar" column. Right-click the toolbar button → '
+                'Configure → map a Long text / Plain text column as "Raw sidecar".',
+                show=True, show_copy_button=False,
             )
             return
 
@@ -1066,6 +1129,11 @@ class SyncResultDialog(QDialog):
                 copy_btn.setText('Copied!')
             ))
             btn_row.addWidget(copy_btn)
+        faq_btn = QPushButton('FAQ')
+        faq_btn.clicked.connect(lambda: open_url(QUrl(
+            'https://github.com/laila-nabil/koreader-calibre-annotation-plugin#faq-and-common-errors'
+        )))
+        btn_row.addWidget(faq_btn)
         btn_row.addStretch()
         ok = QPushButton('OK')
         ok.setDefault(True)

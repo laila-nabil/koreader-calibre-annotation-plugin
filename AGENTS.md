@@ -83,6 +83,7 @@ This creates `KOReaderAnnotations.zip` in the repository root using `INCLUDE_FIL
    - Book discovery must enumerate **all Calibre card slots** via `sidecar_paths.iter_device_books()` (`None`, `carda`, `cardb`); plain `device.books()` returns main memory only and silently misses SD-card annotations.
    - Sync writes to `self.gui.current_db` (the currently open Calibre library), never to a hard-coded default. Manual syncs call `confirm_sync_target()` first; auto-sync passes `confirm=False`.
    - EPUB inline viewing writes a **separate** annotated copy via `epub_annotations.annotate_epub()`; never modify the EPUB stored in the Calibre library.
+   - User guidance lives in the README **Quick start** and **FAQ and common errors** sections. Keep the plugin menu's **Quick start / README** and **FAQ / troubleshooting** links pointed at those anchors, and include next steps in error dialogs.
 
 4. **Supported Devices**:
    - Configured via `SUPPORTED_DEVICES` in `config.py` (includes `KOBO`, `KOBOTOUCH`, `KOBOTOUCHEXTENDED`, `KINDLE2`, `FOLDER_DEVICE`, `SMART_DEVICE_APP`, etc.). `MTP_DEVICE` is not supported.
