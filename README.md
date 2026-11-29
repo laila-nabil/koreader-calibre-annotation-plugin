@@ -15,6 +15,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 
 1. **KOReader → Calibre (Pull & Backup)**
    - Connects to your e-reader over **USB** (Kobo/PocketBook/Tolino/Kindle/Folder drivers) or **Wi-Fi** (`SMART_DEVICE_APP`, KOReader's wireless Calibre driver).
+   - Scans **main memory and both SD card slots** (`carda` / `cardb`) — Calibre's `device.books()` defaults to main memory only.
    - Locates each matched book's `.sdr` sidecar on the device, reads it, and decodes the Lua table into Python dicts using the bundled pure-Python parser (`slpp.py`).
    - Maps formatted HTML annotations (`#ko_annotations`), the full raw sidecar JSON (`#ko_sidecar`), and optional sync timestamps (`#ko_lastsync`, `#ko_lastmod`) into Calibre custom columns.
 2. **Reading & Editing in Calibre**
@@ -37,7 +38,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 | `config.py` | `CUSTOM_COLUMN_DEFAULTS` (column schemas & sidecar field transforms), `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt viewer/editor with search, type filter, pen-colour rows, inline note editor, and per-book export. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML backups. |
-| `sidecar_paths.py` | Pure-Python helper that builds candidate sidecar paths for KOReader's `doc` (next to book) and `dir` (central `docsettings`) layouts. |
+| `sidecar_paths.py` | Pure-Python helper that enumerates books on main memory **and both SD cards** and builds candidate sidecar paths for KOReader's `doc` (next to book) and `dir` (central `docsettings`) layouts. |
 | `slpp.py` | Pure-Python Lua table parser and serializer (`slpp`) with Lua short-string escape support, used to decode and re-encode KOReader `.lua` sidecar files. |
 | `package.py` | Build script that packages the plugin files and `images/icon.png` into `KOReaderAnnotations.zip`. |
 | `plugin-import-name-koreader_annotations.txt` | Calibre marker file registering the `calibre_plugins.koreader_annotations` namespace. |

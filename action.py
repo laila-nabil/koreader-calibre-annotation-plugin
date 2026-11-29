@@ -59,6 +59,7 @@ from calibre_plugins.koreader_annotations.config import (
 )
 from calibre_plugins.koreader_annotations.sidecar_paths import (
     is_system_sidecar,
+    iter_device_books,
     sidecar_candidates,
 )
 from calibre_plugins.koreader_annotations.slpp import slpp as lua
@@ -427,7 +428,7 @@ class KOReaderAnnotationsAction(InterfaceAction):
     def get_paths(self, device) -> list[tuple[str, str]]:
         """Return list of (uuid, sidecar_path) for all books on the device."""
         paths = []
-        for book in device.books():
+        for book in iter_device_books(device):
             book_path = str(book.path or '')
             # Skip hidden folders and KOReader's own internal sidecars.
             if any(part.startswith('.') for part in book_path.replace('\\', '/').split('/')):

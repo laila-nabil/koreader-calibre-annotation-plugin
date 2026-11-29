@@ -22,7 +22,12 @@ from annotation_sync import (
     note_text,
     set_note,
 )
-from sidecar_paths import is_system_sidecar, normalise_device_path, sidecar_candidates
+from sidecar_paths import (
+    is_system_sidecar,
+    iter_device_books,
+    normalise_device_path,
+    sidecar_candidates,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +341,18 @@ class TestSidecarPaths(unittest.TestCase):
             candidates,
         )
 
+    def test_dir_mode_candidates_on_sd_card(self):
+        candidates = sidecar_candidates('/mnt/sd/Books/book.epub')
+        self.assertEqual(candidates[0], '/mnt/sd/Books/book.sdr/metadata.epub.lua')
+        self.assertIn(
+            '/mnt/sd/.adds/koreader/docsettings/mnt/sd/Books/book.sdr/metadata.epub.lua',
+            candidates,
+        )
+        self.assertIn(
+            '/mnt/sd/.adds/koreader/docsettings/Books/book.sdr/metadata.epub.lua',
+            candidates,
+        )
+
     def test_system_sidecars_are_ignored(self):
         self.assertTrue(is_system_sidecar('kfmon.sdr/metadata.lua'))
         self.assertTrue(is_system_sidecar('koreader/docsettings/koreader.sdr/metadata.lua'))
@@ -344,6 +361,68 @@ class TestSidecarPaths(unittest.TestCase):
     def test_path_without_extension_has_no_candidates(self):
         self.assertEqual(sidecar_candidates('Books/.hidden'), [])
         self.assertEqual(sidecar_candidates('Books/no_extension'), [])
+
+    def test_books_from_all_cards_are_discovered(self):
+        class Book:
+            def __init__(self, path, uuid):
+                self.path, self.uuid = path, uuid
+
+        class Device:
+            def books(self, oncard=None, end_session=True):
+                return {
+                    None: [Book('/mnt/onboard/Main.epub', 'main')],
+                    'carda': [Book('/mnt/sd/CardA.epub', 'card-a')],
+                    'cardb': [Book('/mnt/sd2/CardB.epub', 'card-b')],
+                }[oncard]
+
+        found = list(iter_device_books(Device()))
+        self.assertEqual(
+            [b.path for b in found],
+            ['/mnt/onboard/Main.epub', '/mnt/sd/CardA.epub', '/mnt/sd2/CardB.epub'],
+        )
+
+    def test_older_device_api_without_end_session(self):
+        class Book:
+            def __init__(self, path):
+                self.path, self.uuid = path, 'uuid'
+
+        class Device:
+            def books(self, oncard=None):
+                return [Book('/mnt/sd/Book.epub')] if oncard else []
+
+        self.assertEqual(
+            [b.path for b in iter_device_books(Device())],
+            ['/mnt/sd/Book.epub'],
+        )
+
+    def test_failing_card_does_not_block_other_cards(self):
+        class Book:
+            def __init__(self, path):
+                self.path, self.uuid = path, 'uuid'
+
+        class Device:
+            def books(self, oncard=None, end_session=True):
+                if oncard == 'carda':
+                    raise RuntimeError('card not mounted')
+                return [Book(f'/books/{oncard}.epub')]
+
+        self.assertEqual(
+            [b.path for b in iter_device_books(Device())],
+            ['/books/None.epub', '/books/cardb.epub'],
+        )
+
+    def test_duplicate_books_are_yielded_once(self):
+        class Book:
+            def __init__(self):
+                self.path, self.uuid = '/mnt/onboard/Book.epub', 'uuid'
+
+        book = Book()
+
+        class Device:
+            def books(self, oncard=None, end_session=True):
+                return [book]
+
+        self.assertEqual(list(iter_device_books(Device())), [book])
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,10 @@ DOCSETTINGS_ROOTS = (
 
 _IGNORED_NAMES = ('kfmon.sdr', 'koreader.sdr')
 
+# Calibre's Device.books() defaults to main memory only; SD cards must be
+# requested explicitly. See calibre.devices.interface.Device.books.
+CARD_SLOTS = (None, 'carda', 'cardb')
+
 
 def normalise_device_path(path: str) -> str:
     """Return a device path with forward slashes, keeping a leading '/'."""
@@ -44,6 +48,44 @@ def _split_extension(path: str) -> tuple[str, str]:
     return stem, ext
 
 
+def _books_for_card(device, oncard):
+    """Call ``device.books()`` for one storage slot, tolerating older APIs."""
+    attempts = [
+        lambda: device.books(oncard=oncard, end_session=False),
+        lambda: device.books(oncard=oncard),
+    ]
+    if oncard is None:
+        attempts.append(lambda: device.books())
+    for attempt in attempts:
+        try:
+            return attempt() or []
+        except TypeError:
+            continue
+        except Exception:
+            return []
+    return []
+
+
+def iter_device_books(device):
+    """Yield every book on the device, including both SD cards.
+
+    ``device.books()`` with no arguments only returns main-memory books in
+    Calibre, so books stored on an SD card were previously never examined
+    and their annotations were silently skipped.
+    """
+    seen = set()
+    for oncard in CARD_SLOTS:
+        for book in _books_for_card(device, oncard):
+            identity = (
+                getattr(book, 'path', None),
+                getattr(book, 'uuid', None),
+            )
+            if identity in seen:
+                continue
+            seen.add(identity)
+            yield book
+
+
 def sidecar_candidates(book_path: str) -> list[str]:
     """Return candidate sidecar paths for a book, most likely first.
 
@@ -61,18 +103,24 @@ def sidecar_candidates(book_path: str) -> list[str]:
 
     bare_stem = stem.lstrip('/')
     # KOReader's ``dir`` mode stores the full absolute document path below
-    # docsettings. On Kobo that means the /mnt/onboard prefix appears twice.
+    # docsettings. Depending on the Calibre driver, the exposed root may be
+    # the mount point itself (/mnt/onboard, /mnt/sd) or its parent.
     for root in DOCSETTINGS_ROOTS:
         candidate = f'{lead}{root}/{bare_stem}.sdr/{filename}'
         if candidate not in candidates:
             candidates.append(candidate)
-    if bare_stem.startswith('mnt/onboard/'):
-        suffix = bare_stem[len('mnt/onboard/'):]
+
+    parts = bare_stem.split('/')
+    mount = None
+    rest = None
+    if len(parts) >= 3 and parts[0] == 'mnt':
+        mount, rest = '/'.join(parts[:2]), '/'.join(parts[2:])
+    elif len(parts) >= 2 and parts[0].endswith(':'):
+        mount, rest = parts[0], '/'.join(parts[1:])
+    if mount:
         for root in DOCSETTINGS_ROOTS:
-            # Depending on the Calibre driver, the device root may be the
-            # Kobo mount point itself or its parent. Cover both spellings.
-            for settings_stem in (bare_stem, suffix):
-                candidate = f'{lead}mnt/onboard/{root}/{settings_stem}.sdr/{filename}'
+            for settings_stem in (bare_stem, rest):
+                candidate = f'{lead}{mount}/{root}/{settings_stem}.sdr/{filename}'
                 if candidate not in candidates:
                     candidates.append(candidate)
     return candidates
