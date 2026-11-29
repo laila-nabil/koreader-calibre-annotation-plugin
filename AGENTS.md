@@ -4,7 +4,7 @@ Guide for AI coding agents working on this repository.
 
 ## Project Overview
 
-**KOReader Annotations** is a Calibre plugin providing **two-way sync** between KOReader `.sdr/metadata.<ext>.lua` sidecar files on e-readers (USB or KOReader wireless `SMART_DEVICE_APP`) and Calibre custom columns, plus an in-Calibre annotation viewer/editor and JSON/Markdown/HTML export.
+**KOReader Annotations** is a Calibre plugin providing **two-way sync** between KOReader `.sdr/metadata.<ext>.lua` sidecar files on e-readers (USB or KOReader wireless `SMART_DEVICE_APP`) and Calibre custom columns, plus an in-Calibre annotation viewer/editor, inline annotation viewing in EPUB copies, and JSON/Markdown/HTML export.
 
 - Licensed under GNU GPLv3.
 - `slpp.py` is a bundled pure-Python Lua table parser/serializer (MIT, © SirAnthony).
@@ -20,15 +20,16 @@ Guide for AI coding agents working on this repository.
 | `action.py` | `KOReaderAnnotationsAction(InterfaceAction)`: toolbar menu, USB/wireless device discovery, `.lua` sidecar read/write, KOReader → Calibre sync, Calibre → KOReader two-way push, missing-sidecar restore, and auto-sync on connect. |
 | `annotation_sync.py` | Pure-Python helpers for matching annotations by stable identity and applying note edits without renumbering KOReader keys. **No Calibre/Qt dependencies.** |
 | `config.py` | `SUPPORTED_DEVICES`, `CUSTOM_COLUMN_DEFAULTS`, `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
-| `annotations_dialog.py` | `AnnotationsDialog` Qt dialog for viewing, searching, filtering (`highlight`, `note`, `bookmark`), inline-editing notes, and exporting per-book annotations. |
+| `annotations_dialog.py` | `AnnotationsDialog` Qt dialog for viewing, searching, filtering (`highlight`, `note`, `bookmark`), inline-editing notes, exporting per-book annotations, and creating annotated EPUB copies. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML. **No Calibre/Qt dependencies.** |
+| `epub_annotations.py` | Pure-Python helper that writes a separate EPUB copy with KOReader highlights and notes inserted inline. **No Calibre/Qt dependencies.** |
 | `sidecar_paths.py` | Pure-Python helper that builds candidate device-relative sidecar paths for KOReader's `doc` and `dir` metadata layouts. **No Calibre/Qt dependencies.** |
 | `slpp.py` | Pure-Python Lua ↔ Python parser/serializer (`slpp`), including Lua short-string escape decoding/encoding. **No Calibre/Qt dependencies.** |
 | `package.py` | Packaging script (`build_plugin_zip`) that bundles the plugin files and `images/` into `KOReaderAnnotations.zip`. |
 | `about.txt` | Plugin description bundled inside the zip. |
 | `plugin-import-name-koreader_annotations.txt` | **Required empty marker file** (0 bytes) that registers the `calibre_plugins.koreader_annotations` namespace in Calibre. Do not delete. |
 | `images/icon.png` | Plugin toolbar icon. |
-| `tests/test_plugin.py` | Unit tests for `slpp.py`, `exporter.py`, `annotation_sync.py`, and `sidecar_paths.py` (runnable without Calibre installed). |
+| `tests/test_plugin.py` | Unit tests for `slpp.py`, `exporter.py`, `annotation_sync.py`, `sidecar_paths.py`, and `epub_annotations.py` (runnable without Calibre installed). |
 | `LICENSE` | GNU GPL v3 license text referenced by `README.md`. |
 | `.gitignore` | Keeps generated ZIP, bytecode caches, and `.idea/` out of Git. |
 
@@ -69,7 +70,7 @@ This creates `KOReaderAnnotations.zip` in the repository root using `INCLUDE_FIL
    - Inside Calibre plugin modules (`__init__.py`, `action.py`, `config.py`, `annotations_dialog.py`), intra-plugin imports use `calibre_plugins.koreader_annotations.<module>`.
    - Qt imports currently use `PyQt5.Qt` / `PyQt5.QtGui`.
 
-2. **Keep `slpp.py`, `exporter.py`, `annotation_sync.py`, and `sidecar_paths.py` Standalone**:
+2. **Keep `slpp.py`, `exporter.py`, `annotation_sync.py`, `sidecar_paths.py`, and `epub_annotations.py` Standalone**:
    - `tests/test_plugin.py` imports these modules directly without Calibre or PyQt5 installed.
    - Do **not** introduce `calibre.*` or `PyQt5.*` imports into them. `exporter.py` uses a `try/except ImportError` so the same file works inside Calibre and standalone.
 
@@ -81,6 +82,7 @@ This creates `KOReaderAnnotations.zip` in the repository root using `INCLUDE_FIL
    - Note that KOReader Lua annotation tables can decode as either a Python `list` or a `dict` with integer keys (`1, 2, ...`). Helpers like `_normalise()` in `exporter.py` and `format_annotations_as_html()` in `__init__.py` handle both shapes—preserve this behavior.
    - Book discovery must enumerate **all Calibre card slots** via `sidecar_paths.iter_device_books()` (`None`, `carda`, `cardb`); plain `device.books()` returns main memory only and silently misses SD-card annotations.
    - Sync writes to `self.gui.current_db` (the currently open Calibre library), never to a hard-coded default. Manual syncs call `confirm_sync_target()` first; auto-sync passes `confirm=False`.
+   - EPUB inline viewing writes a **separate** annotated copy via `epub_annotations.annotate_epub()`; never modify the EPUB stored in the Calibre library.
 
 4. **Supported Devices**:
    - Configured via `SUPPORTED_DEVICES` in `config.py` (includes `KOBO`, `KOBOTOUCH`, `KOBOTOUCHEXTENDED`, `KINDLE2`, `FOLDER_DEVICE`, `SMART_DEVICE_APP`, etc.). `MTP_DEVICE` is not supported.

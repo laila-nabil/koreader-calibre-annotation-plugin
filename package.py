@@ -14,6 +14,7 @@ INCLUDE_FILES = [
     'annotation_sync.py',
     'annotations_dialog.py',
     'config.py',
+    'epub_annotations.py',
     'exporter.py',
     'sidecar_paths.py',
     'slpp.py',

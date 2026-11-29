@@ -9,6 +9,7 @@ Features:
 - Push edited notes back to KOReader (the device always wins on conflict)
 - Viewer with live search, type/color filters and inline note editing
 - Backup annotations to JSON, Markdown or HTML
+- For EPUB books, view highlights and notes inline in a separate annotated copy
 - Optional auto-sync when a device connects
 - Manual sync confirms the active Calibre library and connected device first
 

@@ -20,9 +20,11 @@ from PyQt5.Qt import (
     QSplitter,
     QWidget,
     QComboBox,
+    QDesktopServices,
     QFileDialog,
     QMessageBox,
     QApplication,
+    QUrl,
     Qt,
     QFont,
     QColor,
@@ -34,6 +36,7 @@ from calibre.gui2 import error_dialog, info_dialog
 from calibre_plugins.koreader_annotations.annotation_sync import annotation_items
 from calibre_plugins.koreader_annotations.exporter import export_annotations
 from calibre_plugins.koreader_annotations.config import CONFIG
+from calibre_plugins.koreader_annotations.epub_annotations import annotate_epub
 
 
 # ---------------------------------------------------------------------------
@@ -193,6 +196,13 @@ class AnnotationsDialog(QDialog):
         # ---- Bottom button bar ---------------------------------------------
         btn_row = QHBoxLayout()
 
+        self.epub_btn = QPushButton('📖  View in EPUB')
+        self.epub_btn.setToolTip(
+            'Create a copy of this EPUB with KOReader highlights and notes visible inline'
+        )
+        self.epub_btn.clicked.connect(self._view_in_epub)
+        btn_row.addWidget(self.epub_btn)
+
         self.copy_btn = QPushButton('📋  Copy all to clipboard')
         self.copy_btn.clicked.connect(self._copy_all)
         btn_row.addWidget(self.copy_btn)
@@ -344,6 +354,60 @@ class AnnotationsDialog(QDialog):
     # Export / clipboard
     # -----------------------------------------------------------------------
 
+    def _view_in_epub(self):
+        """Save an annotated EPUB copy and open it in the EPUB viewer."""
+        try:
+            source = self.db.format(self.book_id, 'EPUB', as_path=True)
+        except Exception:
+            source = None
+        if not source or not os.path.exists(source):
+            error_dialog(
+                self, 'No EPUB format',
+                'This book does not have an EPUB format in the current Calibre library.',
+                show=True, show_copy_button=False,
+            )
+            return
+
+        default_dir = CONFIG.get('export_path', '') or os.path.expanduser('~')
+        default_name = f'{_safe_filename(self.book_title)} (annotated).epub'
+        dest, _chosen_filter = QFileDialog.getSaveFileName(
+            self, 'Save annotated EPUB',
+            os.path.join(default_dir, default_name),
+            'EPUB files (*.epub)',
+        )
+        if not dest:
+            return
+        if not dest.lower().endswith('.epub'):
+            dest += '.epub'
+
+        try:
+            count = annotate_epub(source, self._annotations_with_edits(), dest)
+        except Exception as exc:
+            error_dialog(
+                self, 'Could not create annotated EPUB',
+                f'{exc}', show=True, show_copy_button=False,
+            )
+            return
+
+        if not count:
+            info_dialog(
+                self, 'No highlights inserted',
+                'The annotation text was not found in this EPUB. An untouched copy '
+                f'was saved to:\n{dest}',
+                show=True, show_copy_button=False,
+            )
+            return
+
+        info_dialog(
+            self, 'Annotated EPUB created',
+            f'{count} highlight(s) inserted into:\n{dest}\n\nOpening it now…',
+            show=True, show_copy_button=False,
+        )
+        try:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(dest))
+        except Exception:
+            pass
+
     def _copy_all(self):
         lines = []
         for ann in self.annotations:
@@ -429,3 +493,9 @@ def _esc(s: str) -> str:
         .replace('>', '&gt;')
         .replace('"', '&quot;')
     )
+
+
+def _safe_filename(name) -> str:
+    invalid = '<>:"/\\|?*'
+    cleaned = ''.join('_' if char in invalid else char for char in str(name or '')).strip()
+    return cleaned or 'annotations'

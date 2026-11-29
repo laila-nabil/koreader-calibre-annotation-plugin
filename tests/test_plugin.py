@@ -7,12 +7,14 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 
 # Make the plugin package importable without Calibre installed
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from slpp import slpp as lua
 from exporter import export_annotations, _normalise, _to_json, _to_markdown, _to_html
+from epub_annotations import annotate_epub
 from annotation_sync import (
     annotation_identity,
     annotation_items,
@@ -633,6 +635,124 @@ class TestFormatHelpers(unittest.TestCase):
 
         md = format_annotations_as_markdown(SAMPLE_ANNOTATIONS_LIST)
         self.assertIn('quick brown fox', md)
+
+
+# ---------------------------------------------------------------------------
+# EPUB inline annotations
+# ---------------------------------------------------------------------------
+
+class TestEpubAnnotations(unittest.TestCase):
+
+    def _make_epub(self, path, body_html):
+        container = """<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+"""
+        opf = """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Test book</dc:title>
+    <dc:identifier id="id">test-book</dc:identifier>
+  </metadata>
+  <manifest>
+    <item id="c1" href="chapter.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>
+"""
+        chapter = f"""<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>Untouched title</title></head>
+  <body><p>{body_html}</p></body>
+</html>
+"""
+        with zipfile.ZipFile(path, 'w') as zf:
+            zf.writestr('mimetype', 'application/epub+zip')
+            zf.writestr('META-INF/container.xml', container)
+            zf.writestr('OEBPS/content.opf', opf)
+            zf.writestr('OEBPS/chapter.xhtml', chapter)
+
+    def _chapter(self, path):
+        with zipfile.ZipFile(path) as zf:
+            return zf.read('OEBPS/chapter.xhtml').decode('utf-8')
+
+    def test_highlight_and_note_are_inserted(self):
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, 'source.epub')
+            dest = os.path.join(td, 'annotated.epub')
+            self._make_epub(source, 'The quick brown fox jumps over the lazy dog.')
+
+            ann = dict(SAMPLE_ANNOTATIONS_LIST[0], text='quick brown fox')
+            self.assertEqual(annotate_epub(source, [ann], dest), 1)
+
+            chapter = self._chapter(dest)
+            self.assertIn('class="ko-annotation"', chapter)
+            self.assertIn('background-color:#FFF176', chapter)
+            self.assertIn('quick brown fox', chapter)
+            self.assertIn('Classic pangram.', chapter)
+            self.assertIn('Untouched title', chapter)
+            self.assertNotIn('ko-annotation', self._chapter(source))
+
+    def test_entities_and_inline_tags_are_matched(self):
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, 'source.epub')
+            dest = os.path.join(td, 'annotated.epub')
+            self._make_epub(source, 'Hello <b>brave</b> world &amp; friends.')
+
+            anns = [
+                {'text': 'Hello brave world', 'pen': 'blue'},
+                {'text': 'friends', 'note': 'All are welcome.'},
+            ]
+            self.assertEqual(annotate_epub(source, anns, dest), 2)
+
+            chapter = self._chapter(dest)
+            self.assertIn('background-color:#BBDEFB', chapter)
+            self.assertIn('>Hello <b>brave</b> world</span>', chapter)
+            self.assertIn('All are welcome.', chapter)
+
+    def test_highlights_do_not_span_paragraphs(self):
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, 'source.epub')
+            dest = os.path.join(td, 'annotated.epub')
+            self._make_epub(source, 'First paragraph.</p><p>Second paragraph.')
+
+            self.assertEqual(
+                annotate_epub(source, [{'text': 'paragraph. Second paragraph'}], dest),
+                0,
+            )
+            self.assertNotIn('ko-annotation', self._chapter(dest))
+
+    def test_adjacent_highlights_do_not_nest(self):
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, 'source.epub')
+            dest = os.path.join(td, 'annotated.epub')
+            self._make_epub(source, 'abcdef')
+
+            anns = [{'text': 'abc', 'pen': 'red'}, {'text': 'def', 'pen': 'green'}]
+            self.assertEqual(annotate_epub(source, anns, dest), 2)
+
+            chapter = self._chapter(dest)
+            self.assertIn('abc</span><span class="ko-annotation"', chapter)
+            self.assertNotIn('>abc<span class="ko-annotation"', chapter)
+
+    def test_note_only_annotation_is_skipped(self):
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, 'source.epub')
+            dest = os.path.join(td, 'annotated.epub')
+            self._make_epub(source, 'Some text without highlights.')
+
+            self.assertEqual(annotate_epub(source, [SAMPLE_ANNOTATIONS_LIST[1]], dest), 0)
+            self.assertNotIn('ko-annotation', self._chapter(dest))
+
+    def test_source_cannot_be_overwritten(self):
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, 'source.epub')
+            self._make_epub(source, 'Some text.')
+            with self.assertRaises(ValueError):
+                annotate_epub(source, [{'text': 'Some text'}], source)
 
 
 if __name__ == '__main__':

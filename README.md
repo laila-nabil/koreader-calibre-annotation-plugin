@@ -22,6 +22,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 2. **Reading & Editing in Calibre**
    - **View Annotations** opens `AnnotationsDialog`, a Qt dialog with live text search, type filtering (`highlight`, `note`, `bookmark`), highlight pen colour-coding, a detail preview pane, and inline note editing.
    - Saving an edited note updates both `#ko_sidecar` (JSON) and `#ko_annotations` (HTML) in Calibre's database.
+   - **View in EPUB** creates a separate EPUB copy with highlighted passages and note callouts inserted inline, so annotations can be read in context like in KOReader. The original EPUB in your library is never changed.
 3. **Calibre → KOReader (Two-Way Push & Restore)**
    - **Push edits to KOReader** reads the current sidecar from the connected device and compares each annotation against `#ko_sidecar`.
    - **Conflict resolution (KOReader wins):** A note edit is only pushed back if the annotation's `datetime` on the device still matches the `datetime` stored in Calibre. If the annotation was modified or re-created on the device since the last sync, the device version is preserved.
@@ -39,6 +40,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 | `config.py` | `CUSTOM_COLUMN_DEFAULTS` (column schemas & sidecar field transforms), `CONFIG` (`JSONConfig`), and `ConfigWidget` preferences UI. |
 | `annotations_dialog.py` | `AnnotationsDialog` Qt viewer/editor with search, type filter, pen-colour rows, inline note editor, and per-book export. |
 | `exporter.py` | Pure-Python exporter (`export_annotations`, `export_all_annotations`) for JSON, Markdown, and HTML backups. |
+| `epub_annotations.py` | Pure-Python helper that writes an EPUB copy with KOReader highlights and notes inserted inline (no Calibre/Qt dependencies). |
 | `sidecar_paths.py` | Pure-Python helper that enumerates books on main memory **and both SD cards** and builds candidate sidecar paths for KOReader's `doc` (next to book) and `dir` (central `docsettings`) layouts. |
 | `slpp.py` | Pure-Python Lua table parser and serializer (`slpp`) with Lua short-string escape support, used to decode and re-encode KOReader `.lua` sidecar files. |
 | `package.py` | Build script that packages the plugin files and `images/icon.png` into `KOReaderAnnotations.zip`. |
@@ -56,6 +58,7 @@ KOReader stores each book's reading progress, summary, and annotations inside a 
 | Sync missing sidecars to device | Calibre → KOReader |
 | Annotation viewer with search & filter | In Calibre |
 | Inline note editing in Calibre | In Calibre |
+| View annotations inside an EPUB copy | In Calibre |
 | Export to JSON / Markdown / HTML | Backup |
 | Auto-sync on device connection | Optional |
 
@@ -116,6 +119,21 @@ Click the **KOReader Annotations** toolbar button to pull all annotations from t
 > **Important**: The Raw sidecar column (`#ko_sidecar`) must be mapped for two-way sync to work.
 >
 > Note edits are matched to device annotations by a stable identity (`datetime`, text, chapter, page, type, pen) rather than by Lua table key. This keeps pushes working after the JSON round trip through Calibre, and preserves your original annotation keys/order when saving edits.
+
+---
+
+## Viewing annotations inside an EPUB
+
+For books that have an EPUB format in Calibre, open the annotation viewer and click **📖 View in EPUB**. The plugin:
+
+1. Takes the EPUB from the currently open Calibre library.
+2. Finds each highlighted passage in the EPUB text, including text split across inline tags or HTML entities.
+3. Writes a **separate** annotated copy to the folder you choose, wrapping highlights in their KOReader pen colours and appending notes beside the marked text.
+4. Opens that copy with your system EPUB viewer.
+
+The EPUB stored in your Calibre library is not modified. Note-only and bookmark annotations have no highlighted text to jump to, so they are not inserted; they remain visible in the viewer dialog and in JSON/Markdown/HTML exports.
+
+If no highlights are inserted, the annotation text does not match the EPUB text exactly (for example, a different edition or translation). An untouched copy is still saved.
 
 ---
 
